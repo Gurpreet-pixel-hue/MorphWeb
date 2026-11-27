@@ -38,4 +38,4 @@ Route::prefix('projects')->name('projects.')->group(function (): void {
 
 // Public Published Websites
 Route::get('/sites/{slug}', [PublicSiteController::class, 'show'])->name('sites.show');
-Route::post('/sites/{slug}/inquiries', [PublicSiteController::class, 'storeInquiry'])->name('sites.inquiries.store');
+Route::post('/sites/{slug}/inquiries', [PublicSiteController::class, 'storeInquiry'])->middleware('throttle:10,1')->name('sites.inquiries.store');

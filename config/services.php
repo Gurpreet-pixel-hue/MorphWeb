@@ -37,7 +37,7 @@ return [
 
     'gemini' => [
         'api_key' => env('GEMINI_API_KEY'),
-        'model' => env('GEMINI_MODEL', 'gemini-4-hydrogen'),
+        'model' => env('GEMINI_MODEL', 'gemini-3.1-flash-lite'),
         'base_url' => env('GEMINI_API_BASE', 'https://generativelanguage.googleapis.com/v1beta'),
         'api_revision' => env('GEMINI_API_REVISION', '2026-05-20'),
     ],
