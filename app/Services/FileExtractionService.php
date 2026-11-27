@@ -28,7 +28,6 @@ class FileExtractionService
         $mime = strtolower((string) ($source->mime_type ?: 'application/octet-stream'));
         $role = $source->file_role ?: 'document';
 
-        // Plain text or CSV files can be read directly even before Gemini parsing
         if (in_array($mime, ['text/plain', 'text/csv', 'application/csv', 'text/tab-separated-values'], true)
             || preg_match('/\.(csv|txt)$/i', (string) $source->original_filename)) {
             $source->raw_content = mb_substr($bytes, 0, 20000);
@@ -53,42 +52,36 @@ class FileExtractionService
 
         try {
             if ($mime === 'application/pdf' || str_ends_with(strtolower((string) $source->original_filename), '.pdf')) {
-                $extracted = $this->extractWithGemini(
+                $extracted = $this->extractWithGemini([
                     [
-                        [
-                            'type' => 'document',
-                            'data' => base64_encode($bytes),
-                            'mime_type' => 'application/pdf',
-                        ],
-                        [
-                            'type' => 'text',
-                            'text' => $this->buildExtractionPrompt($source->original_filename ?? 'document.pdf', $role),
-                        ],
-                    ]
-                );
+                        'type' => 'document',
+                        'data' => base64_encode($bytes),
+                        'mime_type' => 'application/pdf',
+                    ],
+                    [
+                        'type' => 'text',
+                        'text' => $this->buildExtractionPrompt($source->original_filename ?? 'document.pdf', $role),
+                    ],
+                ]);
             } elseif (str_starts_with($mime, 'image/')) {
-                $extracted = $this->extractWithGemini(
+                $extracted = $this->extractWithGemini([
                     [
-                        [
-                            'type' => 'image',
-                            'data' => base64_encode($bytes),
-                            'mime_type' => $mime,
-                        ],
-                        [
-                            'type' => 'text',
-                            'text' => $this->buildImagePrompt($source->original_filename ?? 'image', $role),
-                        ],
-                    ]
-                );
+                        'type' => 'image',
+                        'data' => base64_encode($bytes),
+                        'mime_type' => $mime,
+                    ],
+                    [
+                        'type' => 'text',
+                        'text' => $this->buildImagePrompt($source->original_filename ?? 'image', $role),
+                    ],
+                ]);
             } else {
-                $extracted = $this->extractWithGemini(
+                $extracted = $this->extractWithGemini([
                     [
-                        [
-                            'type' => 'text',
-                            'text' => $this->buildExtractionPrompt($source->original_filename ?? 'file.txt', $role) . "\n\nFile contents:\n" . mb_substr($bytes, 0, 15000),
-                        ],
-                    ]
-                );
+                        'type' => 'text',
+                        'text' => $this->buildExtractionPrompt($source->original_filename ?? 'file.txt', $role) . "\n\nFile contents:\n" . mb_substr($bytes, 0, 15000),
+                    ],
+                ]);
             }
 
             $source->extracted_data = $extracted;
@@ -96,8 +89,14 @@ class FileExtractionService
             $source->scrape_note = 'Extracted verified details via Gemini multimodal analysis.';
             $source->save();
         } catch (\Throwable $e) {
-            $source->scrape_status = 'failed';
-            $source->scrape_note = 'Could not extract file with Gemini: ' . $e->getMessage();
+            if (!empty($source->raw_content)) {
+                $source->extracted_data = $this->parseSimpleDelimitedText((string) $source->raw_content);
+                $source->scrape_status = 'fetched';
+                $source->scrape_note = 'Parsed file directly after Gemini error: ' . $e->getMessage();
+            } else {
+                $source->scrape_status = 'failed';
+                $source->scrape_note = 'Could not extract file with Gemini: ' . $e->getMessage();
+            }
             $source->save();
         }
 
@@ -105,25 +104,98 @@ class FileExtractionService
     }
 
     /**
-     * Extracts structured facts from user-pasted text (for example a blocked Instagram bio).
+     * Extracts structured facts from owner-provided notes, pasted social bios, or scraped website text.
+     * Combines Gemini structured extraction with deterministic regex/pattern extraction so key facts
+     * (phone numbers, emails, 24/7 hours, remote/in-person mode, explicit services) are never missed.
      *
      * @return array<string, mixed>
      */
     public function extractFromText(string $text, string $contextLabel): array
     {
-        if (!$this->gemini->isConfigured()) {
-            return [
-                'description' => trim($text),
-                'facts' => [],
-            ];
+        $cleanText = trim($text);
+        if ($cleanText === '') {
+            return [];
         }
 
-        return $this->extractWithGemini([
-            [
-                'type' => 'text',
-                'text' => "Source context: {$contextLabel}.\nExtract ONLY explicitly stated facts from the following owner-provided text. Never guess or invent missing fields.\n\nText:\n{$text}",
-            ],
-        ]);
+        $deterministic = $this->extractDeterministicFromText($cleanText);
+
+        if (!$this->gemini->isConfigured()) {
+            return $deterministic;
+        }
+
+        try {
+            $geminiData = $this->extractWithGemini([
+                [
+                    'type' => 'text',
+                    'text' => "Source context: {$contextLabel}.\nExtract ONLY explicitly stated facts from the following text. Identify any business name, category, tagline, description, phone, whatsapp, email, address, city, opening hours (e.g. 'Open 24/7'), service_mode (e.g. 'Remote' or 'In-person'), and specific services/products offered (with prices only if explicitly stated). Never invent missing fields.\n\nText:\n" . mb_substr($cleanText, 0, 12000),
+                ],
+            ]);
+
+            foreach ($deterministic as $k => $v) {
+                if (empty($geminiData[$k]) && !empty($v)) {
+                    $geminiData[$k] = $v;
+                }
+            }
+
+            return $geminiData;
+        } catch (\Throwable) {
+            return $deterministic;
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function extractDeterministicFromText(string $text): array
+    {
+        $result = [];
+
+        if (preg_match('/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i', $text, $emailMatch)) {
+            $email = strtolower(trim($emailMatch[0]));
+            if (filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                $result['email'] = $email;
+            }
+        }
+
+        if (preg_match('/(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{2,5}\)?[\s.-]?)?\d{5}[\s.-]?\d{5}|\+?\d[\d\s.-]{8,14}\d/', $text, $phoneMatch)) {
+            $digits = preg_replace('/\D+/', '', $phoneMatch[0]) ?? '';
+            if (strlen($digits) >= 10 && strlen($digits) <= 13) {
+                $result['phone'] = trim($phoneMatch[0]);
+            }
+        }
+
+        if (preg_match('/\b(open\s*24\s*\/\s*7|24\s*\/\s*7|24\s*hours)\b/i', $text)) {
+            $result['hours'] = 'Open 24/7';
+        } elseif (preg_match('/\b(?:mon|tue|wed|thu|fri|sat|sun)[^.;\n]{4,50}(?:am|pm|\d{2}:\d{2})/i', $text, $hoursMatch)) {
+            $result['hours'] = trim($hoursMatch[0]);
+        }
+
+        if (preg_match('/\b(remote(?:\s+business|\s+studio|\s+service)?|online\s+only|worldwide)\b/i', $text)) {
+            $result['service_mode'] = 'Remote / Online';
+        }
+
+        // Extract explicit service keywords when stated in notes (e.g. "service is a webstudio or design studio")
+        $services = [];
+        if (preg_match('/(?:services?\s*(?:are|is|:)\s*|we\s+offer\s+|specializ(?:e|ing)\s+in\s+)([^.\n]+)/i', $text, $srvMatch)) {
+            $rawList = preg_split('/\s*(?:,|\/|\bor\b|\band\b)\s*/i', trim($srvMatch[1])) ?: [];
+            foreach ($rawList as $item) {
+                $cleaned = trim(preg_replace('/^(?:a|an|the)\s+/i', '', trim($item)) ?? '');
+                $cleaned = trim(preg_replace('/\s+company$/i', '', $cleaned) ?? '');
+                if ($cleaned !== '' && mb_strlen($cleaned) >= 3 && mb_strlen($cleaned) <= 70) {
+                    $services[] = [
+                        'name' => ucwords($cleaned),
+                        'price' => '',
+                        'description' => '',
+                    ];
+                }
+            }
+        }
+        if ($services !== []) {
+            $result['services'] = $services;
+            $result['category'] = $services[0]['name'];
+        }
+
+        return $result;
     }
 
     /**
@@ -137,6 +209,7 @@ class FileExtractionService
             'properties' => [
                 'business_name' => ['type' => 'string'],
                 'category' => ['type' => 'string'],
+                'tagline' => ['type' => 'string'],
                 'description' => ['type' => 'string'],
                 'phone' => ['type' => 'string'],
                 'whatsapp' => ['type' => 'string'],
@@ -144,6 +217,7 @@ class FileExtractionService
                 'address' => ['type' => 'string'],
                 'city' => ['type' => 'string'],
                 'hours' => ['type' => 'string'],
+                'service_mode' => ['type' => 'string'],
                 'photo_caption' => ['type' => 'string'],
                 'services' => [
                     'type' => 'array',
@@ -162,7 +236,7 @@ class FileExtractionService
 
         $result = $this->gemini->createInteraction(
             input: $input,
-            systemInstruction: 'You are a strict factual extractor. Extract ONLY facts explicitly readable in the attached file or image. Leave fields as empty strings or empty arrays if not explicitly visible. Never invent prices, phone numbers, addresses, or business claims.',
+            systemInstruction: 'You are a strict factual extractor. Extract ONLY facts explicitly readable in the attached file, image, or text. Leave fields as empty strings or empty arrays if not explicitly visible. Never invent prices, phone numbers, addresses, or business claims.',
             jsonSchema: $schema,
         );
 
@@ -171,7 +245,7 @@ class FileExtractionService
 
     protected function buildExtractionPrompt(string $filename, string $role): string
     {
-        return "Analyze the uploaded file '{$filename}' (tagged as '{$role}'). Extract any explicitly stated business name, category, description, phone numbers, WhatsApp, email, address, city, opening hours, and every service/product item with its exact printed price. Leave unstated fields empty.";
+        return "Analyze the uploaded file '{$filename}' (tagged as '{$role}'). Extract any explicitly stated business name, category, tagline, description, phone numbers, WhatsApp, email, address, city, opening hours, service_mode, and every service/product item with its exact printed price. Leave unstated fields empty.";
     }
 
     protected function buildImagePrompt(string $filename, string $role): string

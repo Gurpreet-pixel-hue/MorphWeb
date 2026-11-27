@@ -275,4 +275,55 @@ class MorphWebWorkflowTest extends TestCase
     {
         $this->get('/sites/does-not-exist')->assertStatus(404);
     }
+
+    public function test_owner_notes_extract_structured_facts_and_generate_complete_multi_section_site(): void
+    {
+        Http::fake([
+            'https://html.duckduckgo.com/*' => Http::response('', 200),
+            'https://nominatim.openstreetmap.org/*' => Http::response([], 200),
+        ]);
+
+        $geminiMock = Mockery::mock(GeminiClient::class);
+        $geminiMock->shouldReceive('isConfigured')->andReturn(false);
+        $this->app->instance(GeminiClient::class, $geminiMock);
+
+        $this->post('/projects', [
+            'business_name' => 'Sandhu Studio',
+            'city' => 'Parel',
+            'owner_notes' => 'remote business open 24/7 number is 9128121219, service is a webstudio or design studio company',
+        ])->assertRedirect();
+
+        $project = Project::where('business_name', 'Sandhu Studio')->firstOrFail();
+
+        $this->assertDatabaseHas('business_facts', [
+            'project_id' => $project->id,
+            'fact_key' => 'phone',
+            'display_value' => '9128121219',
+        ]);
+        $this->assertDatabaseHas('business_facts', [
+            'project_id' => $project->id,
+            'fact_key' => 'hours',
+            'display_value' => 'Open 24/7',
+        ]);
+
+        $this->post(route('projects.generate', $project), ['omit_pending' => true])
+            ->assertRedirect(route('projects.studio', $project));
+
+        $keys = $project->sections()->pluck('section_key')->all();
+        $this->assertContains('hero', $keys);
+        $this->assertContains('highlights', $keys);
+        $this->assertContains('about', $keys);
+        $this->assertContains('offerings', $keys);
+        $this->assertContains('hours_location', $keys);
+        $this->assertContains('faq', $keys);
+        $this->assertContains('contact', $keys);
+
+        $this->post(route('projects.publish', $project), ['slug' => 'sandhu-studio-test'])->assertRedirect();
+        $this->get('/sites/sandhu-studio-test')
+            ->assertOk()
+            ->assertSee('Sandhu Studio')
+            ->assertSee('Open 24/7')
+            ->assertSee('9128121219')
+            ->assertSee('Common Questions');
+    }
 }

@@ -22,6 +22,7 @@ class FactLedgerService
         'address' => 'Street Address',
         'city' => 'City',
         'hours' => 'Opening Hours',
+        'service_mode' => 'Service Mode',
         'founded_year' => 'Founded Year',
         'services' => 'Services & Price List',
         'google_maps_url' => 'Google Maps Link',
@@ -263,8 +264,24 @@ class FactLedgerService
                 $add('google_maps_url', $source->url, $source->id, $source->label, $source->url, 0.95);
             }
 
+            // Structured facts parsed from owner notes
+            if ($source->type === 'owner_input' && is_array($data['parsed_facts'] ?? null)) {
+                foreach (['business_name', 'category', 'tagline', 'phone', 'whatsapp', 'email', 'address', 'city', 'hours', 'service_mode', 'services'] as $k) {
+                    if (!empty($data['parsed_facts'][$k])) {
+                        $add($k, $data['parsed_facts'][$k], $source->id, 'Owner Notes', null, 0.95);
+                    }
+                }
+            }
+
             // Scraped web/social HTML payload
             if (in_array($source->type, ['website_link', 'social_link', 'google_business'], true)) {
+                if (is_array($data['parsed_facts'] ?? null)) {
+                    foreach (['business_name', 'category', 'tagline', 'description', 'phone', 'whatsapp', 'email', 'address', 'city', 'hours', 'service_mode', 'services'] as $k) {
+                        if (!empty($data['parsed_facts'][$k])) {
+                            $add($k, $data['parsed_facts'][$k], $source->id, $source->label, $source->url, 0.86);
+                        }
+                    }
+                }
                 if (!empty($data['title']) && empty($project->business_name)) {
                     $add('business_name', $data['title'], $source->id, $source->label, $source->url, 0.70);
                 }

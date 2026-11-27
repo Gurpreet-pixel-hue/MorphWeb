@@ -79,6 +79,13 @@ class StudioController extends Controller
         return back()->with('success', "Regenerated '{$section->title}' from your verified facts.");
     }
 
+    public function regenerateAll(Project $project, WebsiteGeneratorService $generator): RedirectResponse
+    {
+        $generator->generateWebsite($project);
+
+        return back()->with('success', 'Rebuilt all website sections from your Verified Fact Ledger.');
+    }
+
     public function rollbackRevision(
         Project $project,
         SiteSection $section,

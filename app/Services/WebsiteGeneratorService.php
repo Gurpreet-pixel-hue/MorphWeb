@@ -7,7 +7,6 @@ use App\Models\BusinessSource;
 use App\Models\Project;
 use App\Models\SiteSection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 class WebsiteGeneratorService
 {
@@ -16,7 +15,7 @@ class WebsiteGeneratorService
     }
 
     /**
-     * Generates the full website strictly from verified facts and uploaded media.
+     * Generates a complete, multi-section website strictly from verified facts and uploaded media.
      */
     public function generateWebsite(Project $project): void
     {
@@ -48,7 +47,9 @@ class WebsiteGeneratorService
             $generated = $this->buildDeterministicFallback($project, $facts->all(), $media, $omittedKeys);
         }
 
-        $this->persistGeneratedWebsite($project, $generated, $facts->pluck('id')->all(), $media);
+        $hydrated = $this->hydrateAndEnforceSections($project, $generated, $facts->all(), $media, $omittedKeys);
+
+        $this->persistGeneratedWebsite($project, $hydrated, $facts->pluck('id')->all(), $media);
     }
 
     /**
@@ -80,24 +81,31 @@ class WebsiteGeneratorService
                         'eyebrow' => ['type' => 'string'],
                         'heading' => ['type' => 'string'],
                         'subheading' => ['type' => 'string'],
+                        'lead_statement' => ['type' => 'string'],
                         'body' => ['type' => 'string'],
+                        'intro' => ['type' => 'string'],
                         'cta_label' => ['type' => 'string'],
                         'cta_href' => ['type' => 'string'],
-                        'highlights' => ['type' => 'array', 'items' => ['type' => 'string']],
+                        'secondary_cta_label' => ['type' => 'string'],
+                        'secondary_cta_href' => ['type' => 'string'],
+                        'key_points' => ['type' => 'array', 'items' => ['type' => 'string']],
                         'items' => [
                             'type' => 'array',
                             'items' => [
                                 'type' => 'object',
                                 'properties' => [
                                     'name' => ['type' => 'string'],
+                                    'label' => ['type' => 'string'],
+                                    'value' => ['type' => 'string'],
                                     'price' => ['type' => 'string'],
+                                    'detail' => ['type' => 'string'],
                                     'description' => ['type' => 'string'],
                                 ],
-                                'required' => ['name'],
                             ],
                         ],
                         'address' => ['type' => 'string'],
                         'hours' => ['type' => 'string'],
+                        'service_mode' => ['type' => 'string'],
                         'maps_url' => ['type' => 'string'],
                         'phone' => ['type' => 'string'],
                         'whatsapp' => ['type' => 'string'],
@@ -137,10 +145,15 @@ class WebsiteGeneratorService
             );
             $json = $res['json'] ?? [];
             if (is_array($json['content'] ?? null)) {
-                $updatedContent = array_merge($section->content_json, array_filter(
+                $incoming = array_filter(
                     $json['content'],
                     fn ($v) => $v !== null && $v !== '' && $v !== []
-                ));
+                );
+                if (isset($incoming['body']) && !isset($incoming['subheading']) && $section->section_key === 'hero') {
+                    $incoming['subheading'] = $incoming['body'];
+                    unset($incoming['body']);
+                }
+                $updatedContent = array_merge($section->content_json, $incoming);
                 if (!empty($json['title'])) {
                     $updatedTitle = (string) $json['title'];
                 }
@@ -151,7 +164,6 @@ class WebsiteGeneratorService
             }
         }
 
-        // Preserve uploaded image bindings on hero & gallery
         if ($section->section_key === 'hero' && !empty($media['hero_url'])) {
             $updatedContent['image_url'] = $media['hero_url'];
         }
@@ -216,24 +228,31 @@ class WebsiteGeneratorService
                                     'eyebrow' => ['type' => 'string'],
                                     'heading' => ['type' => 'string'],
                                     'subheading' => ['type' => 'string'],
+                                    'lead_statement' => ['type' => 'string'],
                                     'body' => ['type' => 'string'],
+                                    'intro' => ['type' => 'string'],
                                     'cta_label' => ['type' => 'string'],
                                     'cta_href' => ['type' => 'string'],
-                                    'highlights' => ['type' => 'array', 'items' => ['type' => 'string']],
+                                    'secondary_cta_label' => ['type' => 'string'],
+                                    'secondary_cta_href' => ['type' => 'string'],
+                                    'key_points' => ['type' => 'array', 'items' => ['type' => 'string']],
                                     'items' => [
                                         'type' => 'array',
                                         'items' => [
                                             'type' => 'object',
                                             'properties' => [
                                                 'name' => ['type' => 'string'],
+                                                'label' => ['type' => 'string'],
+                                                'value' => ['type' => 'string'],
                                                 'price' => ['type' => 'string'],
+                                                'detail' => ['type' => 'string'],
                                                 'description' => ['type' => 'string'],
                                             ],
-                                            'required' => ['name'],
                                         ],
                                     ],
                                     'address' => ['type' => 'string'],
                                     'hours' => ['type' => 'string'],
+                                    'service_mode' => ['type' => 'string'],
                                     'maps_url' => ['type' => 'string'],
                                     'phone' => ['type' => 'string'],
                                     'whatsapp' => ['type' => 'string'],
@@ -259,9 +278,9 @@ class WebsiteGeneratorService
             'required' => ['brand_meta', 'sections'],
         ];
 
-        $prompt = "Build a clean, publication-ready business website structure using ONLY these verified facts.\n"
-            . 'Omitted keys (do NOT include these fields or sections): ' . json_encode($omittedKeys) . "\n"
-            . 'Available section_keys: hero, about, offerings, gallery, hours_location, contact, faq. Only emit a section if backed by verified facts or uploaded photos.' . "\n\n"
+        $prompt = "Build a complete, publication-ready business website (typically 6–8 sections) using ONLY the verified facts below.\n"
+            . 'Omitted keys (do NOT include these fields): ' . json_encode($omittedKeys) . "\n"
+            . "Include every applicable section from: hero, highlights (3-4 verified factual highlights), about (with lead_statement, body, and key_points), offerings (services/products backed by verified facts, leaving price empty if no price was stated), gallery (if photos uploaded), hours_location (if address/city/hours/maps_url exist), faq (3-4 practical visitor questions answered strictly from verified facts), and contact.\n\n"
             . 'Verified Fact Ledger: ' . json_encode($ledgerPayload, JSON_UNESCAPED_SLASHES) . "\n\n"
             . 'Uploaded Photos: ' . json_encode($media, JSON_UNESCAPED_SLASHES);
 
@@ -277,13 +296,126 @@ class WebsiteGeneratorService
     protected function goldenRuleSystemPrompt(): string
     {
         return implode("\n", [
-            'You are MorphWeb, an editorial website copywriter and information architect.',
+            'You are MorphWeb, an editorial website architect and copywriter.',
             'STRICT GOLDEN RULE: Never invent facts. Use ONLY facts present in the Verified Fact Ledger and uploaded media captions.',
             'Never fabricate ratings, star counts, testimonials, awards, founding years, phone numbers, addresses, opening hours, or prices.',
-            'If a section has no verified backing (for example, no services/price list and no hours/address), omit that section completely.',
-            'Write direct, grounded, human copy. Strictly avoid AI cliché phrases ("elevate your", "seamlessly", "unlock the future", "it\'s not just X, it\'s Y", "welcome to the future") and strictly avoid emojis.',
+            'Write clear, substantial, human-sounding website copy that organizes verified facts into a complete multi-section site.',
+            'Strictly avoid AI cliché phrases ("elevate your", "seamlessly", "unlock the future", "it\'s not just X, it\'s Y", "welcome to the future") and strictly avoid emojis.',
             'Attach cited_fact_ids referencing the exact integer fact IDs used in each section.',
         ]);
+    }
+
+    /**
+     * Ensures every generated site has complete, well-structured sections backed strictly by verified facts,
+     * even if Gemini returned minimal sections or fell back deterministically.
+     *
+     * @param  array<string, mixed>  $generated
+     * @param  array<int, BusinessFact>  $facts
+     * @param  array<string, mixed>  $media
+     * @param  array<int, string>  $omittedKeys
+     * @return array<string, mixed>
+     */
+    protected function hydrateAndEnforceSections(
+        Project $project,
+        array $generated,
+        array $facts,
+        array $media,
+        array $omittedKeys,
+    ): array {
+        $byKey = [];
+        foreach ($facts as $fact) {
+            $byKey[$fact->fact_key] = $fact;
+        }
+
+        $name = $byKey['business_name']->display_value ?? ($project->business_name ?: 'Local Business');
+        $city = $byKey['city']->display_value ?? ($project->city ?: '');
+        $category = $byKey['category']->display_value ?? '';
+        $description = $byKey['description']->display_value ?? '';
+        $tagline = $byKey['tagline']->display_value ?? '';
+        $phone = $byKey['phone']->display_value ?? '';
+        $whatsapp = $byKey['whatsapp']->display_value ?? '';
+        $email = $byKey['email']->display_value ?? '';
+        $address = $byKey['address']->display_value ?? '';
+        $hours = $byKey['hours']->display_value ?? '';
+        $serviceMode = $byKey['service_mode']->display_value ?? '';
+        $mapsUrl = $byKey['google_maps_url']->display_value ?? '';
+        $services = $byKey['services']->value_json['items'] ?? [];
+
+        $existingByKey = [];
+        foreach (($generated['sections'] ?? []) as $sec) {
+            $k = (string) ($sec['section_key'] ?? '');
+            if ($k !== '' && !isset($existingByKey[$k])) {
+                $existingByKey[$k] = $sec;
+            }
+        }
+
+        $fallback = $this->buildDeterministicFallback($project, $facts, $media, $omittedKeys);
+        $fallbackByKey = [];
+        foreach ($fallback['sections'] as $sec) {
+            $fallbackByKey[$sec['section_key']] = $sec;
+        }
+
+        $orderedKeys = ['hero', 'highlights', 'about', 'offerings', 'gallery', 'hours_location', 'faq', 'contact'];
+        $finalSections = [];
+
+        foreach ($orderedKeys as $key) {
+            $aiSec = $existingByKey[$key] ?? null;
+            $fbSec = $fallbackByKey[$key] ?? null;
+
+            if (!$aiSec && !$fbSec) {
+                continue;
+            }
+
+            if ($aiSec && $fbSec) {
+                $aiContent = is_array($aiSec['content'] ?? null) ? $aiSec['content'] : [];
+                // Normalize hero.body -> hero.subheading
+                if ($key === 'hero' && !empty($aiContent['body']) && empty($aiContent['subheading'])) {
+                    $aiContent['subheading'] = $aiContent['body'];
+                    unset($aiContent['body']);
+                }
+                $mergedContent = array_merge($fbSec['content'], array_filter(
+                    $aiContent,
+                    fn ($v) => $v !== null && $v !== '' && $v !== []
+                ));
+
+                // Never allow AI to drop verified contact fields or verified price-list items
+                if ($key === 'offerings' && $services !== [] && count($mergedContent['items'] ?? []) < count($services)) {
+                    $mergedContent['items'] = $services;
+                }
+                if ($key === 'contact') {
+                    if ($phone !== '' && empty($mergedContent['phone'])) $mergedContent['phone'] = $phone;
+                    if ($whatsapp !== '' && empty($mergedContent['whatsapp'])) $mergedContent['whatsapp'] = $whatsapp;
+                    if ($email !== '' && empty($mergedContent['email'])) $mergedContent['email'] = $email;
+                    if ($address !== '' && empty($mergedContent['address'])) $mergedContent['address'] = $address;
+                    if ($hours !== '' && empty($mergedContent['hours'])) $mergedContent['hours'] = $hours;
+                }
+                if ($key === 'hours_location') {
+                    if ($address !== '' && empty($mergedContent['address'])) $mergedContent['address'] = $address;
+                    if ($hours !== '' && empty($mergedContent['hours'])) $mergedContent['hours'] = $hours;
+                    if ($serviceMode !== '' && empty($mergedContent['service_mode'])) $mergedContent['service_mode'] = $serviceMode;
+                    if ($mapsUrl !== '' && empty($mergedContent['maps_url'])) $mergedContent['maps_url'] = $mapsUrl;
+                }
+
+                $finalSections[] = [
+                    'section_key' => $key,
+                    'title' => (string) ($aiSec['title'] ?? $fbSec['title']),
+                    'cited_fact_ids' => !empty($aiSec['cited_fact_ids']) ? $aiSec['cited_fact_ids'] : $fbSec['cited_fact_ids'],
+                    'content' => $mergedContent,
+                ];
+            } else {
+                $finalSections[] = $aiSec ?? $fbSec;
+            }
+        }
+
+        $brandMeta = array_merge($fallback['brand_meta'], array_filter(
+            is_array($generated['brand_meta'] ?? null) ? $generated['brand_meta'] : [],
+            fn ($v) => $v !== null && $v !== ''
+        ));
+
+        return [
+            'brand_meta' => $brandMeta,
+            'sections' => $finalSections,
+        ];
     }
 
     /**
@@ -303,57 +435,143 @@ class WebsiteGeneratorService
         $city = $byKey['city']->display_value ?? ($project->city ?: '');
         $category = $byKey['category']->display_value ?? '';
         $description = $byKey['description']->display_value ?? '';
+        $tagline = $byKey['tagline']->display_value ?? '';
         $phone = $byKey['phone']->display_value ?? '';
         $whatsapp = $byKey['whatsapp']->display_value ?? '';
         $email = $byKey['email']->display_value ?? '';
         $address = $byKey['address']->display_value ?? '';
         $hours = $byKey['hours']->display_value ?? '';
+        $serviceMode = $byKey['service_mode']->display_value ?? '';
         $mapsUrl = $byKey['google_maps_url']->display_value ?? '';
         $services = $byKey['services']->value_json['items'] ?? [];
 
+        $locationDisplay = trim(implode(', ', array_filter([$city, $address && $address !== $city ? $address : null])));
+        $quickFacts = array_values(array_filter([
+            $category !== '' ? ['label' => 'Specialty', 'value' => $category] : null,
+            $serviceMode !== '' ? ['label' => 'Format', 'value' => $serviceMode] : null,
+            $hours !== '' ? ['label' => 'Hours', 'value' => $hours] : null,
+            $locationDisplay !== '' ? ['label' => 'Location', 'value' => $locationDisplay] : null,
+            $phone !== '' ? ['label' => 'Direct Line', 'value' => $phone] : null,
+        ]));
+
         $sections = [];
 
+        // 1. Hero
         $sections[] = [
             'section_key' => 'hero',
-            'title' => 'Hero',
+            'title' => 'Overview',
             'cited_fact_ids' => array_values(array_filter([
                 $byKey['business_name']->id ?? null,
                 $byKey['category']->id ?? null,
                 $byKey['city']->id ?? null,
+                $byKey['hours']->id ?? null,
             ])),
             'content' => [
-                'eyebrow' => trim(implode(' · ', array_filter([$category, $city]))),
+                'eyebrow' => trim(implode(' · ', array_filter([$category ?: null, $city ?: null, $serviceMode ?: null]))),
                 'heading' => $name,
-                'subheading' => $byKey['tagline']->display_value ?? $description,
+                'subheading' => $tagline ?: ($description ?: trim("{$name}" . ($locationDisplay ? " serving {$locationDisplay}." : '.'))),
                 'cta_label' => 'Send an Inquiry',
-                'cta_href' => '#contact',
+                'cta_href' => '#section-contact',
+                'secondary_cta_label' => $services !== [] ? 'Explore Services' : ($phone !== '' ? 'Call ' . $phone : 'Contact Details'),
+                'secondary_cta_href' => $services !== [] ? '#section-offerings' : ($phone !== '' ? 'tel:' . preg_replace('/\s+/', '', $phone) : '#section-contact'),
+                'quick_facts' => array_slice($quickFacts, 0, 4),
             ],
         ];
 
-        if ($description !== '' && !in_array('description', $omittedKeys, true)) {
+        // 2. Contrast Highlights Band (when >=2 verified facts exist)
+        $highlightItems = [];
+        if ($category !== '') {
+            $highlightItems[] = ['label' => 'Focus', 'value' => $category, 'detail' => 'Verified core specialty'];
+        }
+        if ($hours !== '' && !in_array('hours', $omittedKeys, true)) {
+            $highlightItems[] = ['label' => 'Availability', 'value' => $hours, 'detail' => 'Confirmed operating schedule'];
+        }
+        if ($serviceMode !== '') {
+            $highlightItems[] = ['label' => 'Delivery', 'value' => $serviceMode, 'detail' => 'Confirmed service format'];
+        } elseif ($locationDisplay !== '' && !in_array('address', $omittedKeys, true)) {
+            $highlightItems[] = ['label' => 'Location', 'value' => $city ?: $address, 'detail' => $address ?: 'Verified service area'];
+        }
+        if ($phone !== '' || $email !== '') {
+            $highlightItems[] = [
+                'label' => 'Direct Contact',
+                'value' => $phone ?: $email,
+                'detail' => $email && $phone ? $email : 'Direct owner channel',
+            ];
+        }
+
+        if (count($highlightItems) >= 2) {
+            $sections[] = [
+                'section_key' => 'highlights',
+                'title' => 'At a Glance',
+                'cited_fact_ids' => array_values(array_filter([
+                    $byKey['category']->id ?? null,
+                    $byKey['hours']->id ?? null,
+                    $byKey['service_mode']->id ?? null,
+                    $byKey['phone']->id ?? null,
+                ])),
+                'content' => [
+                    'heading' => 'Verified Details at a Glance',
+                    'items' => array_slice($highlightItems, 0, 4),
+                ],
+            ];
+        }
+
+        // 3. About
+        if (($description !== '' || $category !== '') && !in_array('description', $omittedKeys, true)) {
+            $keyPoints = array_values(array_filter([
+                $category !== '' ? "Focused on {$category}" : null,
+                $serviceMode !== '' ? "Operates {$serviceMode}" : null,
+                $locationDisplay !== '' ? "Based in {$locationDisplay}" : null,
+                $hours !== '' ? "Hours: {$hours}" : null,
+            ]));
+
             $sections[] = [
                 'section_key' => 'about',
                 'title' => 'About',
-                'cited_fact_ids' => array_values(array_filter([$byKey['description']->id ?? null])),
+                'cited_fact_ids' => array_values(array_filter([
+                    $byKey['description']->id ?? null,
+                    $byKey['category']->id ?? null,
+                    $byKey['city']->id ?? null,
+                ])),
                 'content' => [
+                    'eyebrow' => 'Who We Are',
                     'heading' => 'About ' . $name,
-                    'body' => $description,
+                    'lead_statement' => $tagline ?: ($category !== '' ? "{$name} — {$category}" . ($city ? " in {$city}." : '.') : $name),
+                    'body' => $description !== '' ? $description : "{$name} serves clients" . ($locationDisplay ? " from {$locationDisplay}." : '.'),
+                    'key_points' => $keyPoints,
                 ],
             ];
         }
 
-        if ($services !== [] && !in_array('services', $omittedKeys, true)) {
+        // 4. Offerings / Services (from price list OR explicit category/services)
+        $offeringItems = $services;
+        if ($offeringItems === [] && $category !== '' && !in_array('services', $omittedKeys, true)) {
+            $offeringItems = [
+                [
+                    'name' => $category,
+                    'price' => '',
+                    'description' => $description !== '' ? $description : "Inquire directly with {$name} for scope and availability.",
+                ],
+            ];
+        }
+        if ($offeringItems !== [] && !in_array('services', $omittedKeys, true)) {
             $sections[] = [
                 'section_key' => 'offerings',
-                'title' => 'Offerings & Pricing',
-                'cited_fact_ids' => array_values(array_filter([$byKey['services']->id ?? null])),
+                'title' => 'Services',
+                'cited_fact_ids' => array_values(array_filter([
+                    $byKey['services']->id ?? null,
+                    $byKey['category']->id ?? null,
+                ])),
                 'content' => [
-                    'heading' => 'Offerings & Rate Card',
-                    'items' => $services,
+                    'eyebrow' => 'What We Offer',
+                    'heading' => 'Services & Offerings',
+                    'intro' => 'Every service listed below comes directly from verified business records. Reach out for custom quotes or availability.',
+                    'items' => $offeringItems,
                 ],
             ];
         }
 
+        // 5. Gallery
         if (!empty($media['gallery'])) {
             $sections[] = [
                 'section_key' => 'gallery',
@@ -366,24 +584,84 @@ class WebsiteGeneratorService
             ];
         }
 
-        if (($address !== '' || $hours !== '' || $mapsUrl !== '') && !(in_array('address', $omittedKeys, true) && in_array('hours', $omittedKeys, true))) {
+        // 6. Hours & Location
+        if (($address !== '' || $city !== '' || $hours !== '' || $mapsUrl !== '' || $serviceMode !== '')
+            && !(in_array('address', $omittedKeys, true) && in_array('hours', $omittedKeys, true))) {
             $sections[] = [
                 'section_key' => 'hours_location',
                 'title' => 'Hours & Location',
                 'cited_fact_ids' => array_values(array_filter([
                     $byKey['address']->id ?? null,
+                    $byKey['city']->id ?? null,
                     $byKey['hours']->id ?? null,
+                    $byKey['service_mode']->id ?? null,
                     $byKey['google_maps_url']->id ?? null,
                 ])),
                 'content' => [
-                    'heading' => 'Visit Us',
-                    'address' => $address,
+                    'heading' => 'Availability & Location',
+                    'address' => $locationDisplay,
+                    'city' => $city,
                     'hours' => $hours,
+                    'service_mode' => $serviceMode,
                     'maps_url' => $mapsUrl,
                 ],
             ];
         }
 
+        // 7. Grounded FAQ (strictly derived from verified facts — zero invented policies)
+        $faqs = [];
+        if ($offeringItems !== []) {
+            $names = implode(', ', array_map(fn ($i) => $i['name'], array_slice($offeringItems, 0, 5)));
+            $faqs[] = [
+                'q' => "What services does {$name} offer?",
+                'a' => "{$name} offers {$names}. Use the inquiry form below to discuss your requirements directly.",
+            ];
+        }
+        if ($hours !== '' && !in_array('hours', $omittedKeys, true)) {
+            $faqs[] = [
+                'q' => 'What are your operating hours?',
+                'a' => "Confirmed hours: {$hours}.",
+            ];
+        }
+        if ($locationDisplay !== '' || $serviceMode !== '') {
+            $faqs[] = [
+                'q' => "Where is {$name} located and how do you work?",
+                'a' => trim(implode(' ', array_filter([
+                    $locationDisplay !== '' ? "Based in {$locationDisplay}." : null,
+                    $serviceMode !== '' ? "Service format: {$serviceMode}." : null,
+                ]))),
+            ];
+        }
+        if ($phone !== '' || $email !== '' || $whatsapp !== '') {
+            $channels = array_values(array_filter([
+                $phone !== '' ? "phone at {$phone}" : null,
+                $whatsapp !== '' ? "WhatsApp at {$whatsapp}" : null,
+                $email !== '' ? "email at {$email}" : null,
+            ]));
+            $faqs[] = [
+                'q' => "How can I reach {$name} directly?",
+                'a' => 'You can reach us via ' . implode(', ', $channels) . ', or send a message using the inquiry form on this page.',
+            ];
+        }
+
+        if (count($faqs) >= 2) {
+            $sections[] = [
+                'section_key' => 'faq',
+                'title' => 'FAQ',
+                'cited_fact_ids' => array_values(array_filter([
+                    $byKey['services']->id ?? null,
+                    $byKey['hours']->id ?? null,
+                    $byKey['address']->id ?? null,
+                    $byKey['phone']->id ?? null,
+                ])),
+                'content' => [
+                    'heading' => 'Common Questions',
+                    'faqs' => $faqs,
+                ],
+            ];
+        }
+
+        // 8. Contact
         $sections[] = [
             'section_key' => 'contact',
             'title' => 'Contact',
@@ -391,13 +669,17 @@ class WebsiteGeneratorService
                 $byKey['phone']->id ?? null,
                 $byKey['whatsapp']->id ?? null,
                 $byKey['email']->id ?? null,
+                $byKey['address']->id ?? null,
                 $byKey['social_links']->id ?? null,
             ])),
             'content' => [
                 'heading' => 'Get in Touch',
+                'intro' => "Send an inquiry to {$name} or reach out directly using our verified contact channels.",
                 'phone' => $phone,
                 'whatsapp' => $whatsapp,
                 'email' => $email,
+                'address' => $locationDisplay,
+                'hours' => $hours,
             ],
         ];
 
@@ -405,7 +687,7 @@ class WebsiteGeneratorService
             'brand_meta' => [
                 'business_name' => $name,
                 'category' => $category,
-                'tagline' => $byKey['tagline']->display_value ?? '',
+                'tagline' => $tagline ?: ($category !== '' ? "{$category}" . ($city ? " · {$city}" : '') : ''),
                 'seo_title' => trim($name . ($city !== '' ? " — {$city}" : '')),
                 'seo_description' => mb_substr($description ?: $name, 0, 155),
             ],
@@ -479,7 +761,6 @@ class WebsiteGeneratorService
                 ]);
             }
 
-            // Ensure uploaded gallery photos always appear even if model omitted gallery section
             if (!$hasGallerySection && !empty($media['gallery'])) {
                 $galleryContent = [
                     'heading' => 'Photos',
@@ -558,7 +839,7 @@ class WebsiteGeneratorService
 
     public function uniqueSlug(string $base, ?int $ignoreProjectId = null): string
     {
-        $slug = Str::slug($base) ?: 'business-site';
+        $slug = \Illuminate\Support\Str::slug($base) ?: 'business-site';
         $candidate = $slug;
         $i = 2;
 

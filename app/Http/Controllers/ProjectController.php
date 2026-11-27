@@ -68,6 +68,20 @@ class ProjectController extends Controller
             'theme' => $validated['theme'] ?? 'atelier-blush',
         ]);
 
+        // 0. Parse owner_notes into structured facts so phone/hours/services inside notes are extracted
+        if (!empty($project->owner_notes)) {
+            $parsedNotes = $fileExtractor->extractFromText($project->owner_notes, 'Owner Notes');
+            $project->sources()->create([
+                'type' => 'owner_input',
+                'platform' => 'notes',
+                'label' => 'Owner Notes',
+                'scrape_status' => 'fetched',
+                'scrape_note' => 'Extracted structured facts from owner notes.',
+                'raw_content' => $project->owner_notes,
+                'extracted_data' => ['parsed_facts' => $parsedNotes],
+            ]);
+        }
+
         // 1. Google Business URL
         if (!empty($validated['google_business_url'])) {
             $src = $project->sources()->create([
@@ -78,6 +92,7 @@ class ProjectController extends Controller
                 'scrape_status' => 'pending',
             ]);
             $scraper->scrapeSource($src);
+            $this->enrichScrapedSource($src, $fileExtractor);
         }
 
         // 2. Existing website URL
@@ -90,6 +105,7 @@ class ProjectController extends Controller
                 'scrape_status' => 'pending',
             ]);
             $scraper->scrapeSource($src);
+            $this->enrichScrapedSource($src, $fileExtractor);
         }
 
         // 3. Social Links
@@ -103,6 +119,7 @@ class ProjectController extends Controller
                 'scrape_status' => 'pending',
             ]);
             $scraper->scrapeSource($src);
+            $this->enrichScrapedSource($src, $fileExtractor);
         }
 
         // 4. Uploaded Files (PDF, CSV, price lists, photos)
@@ -147,5 +164,19 @@ class ProjectController extends Controller
         return redirect()
             ->route('home')
             ->with('success', 'Project removed.');
+    }
+
+    protected function enrichScrapedSource(\App\Models\BusinessSource $source, FileExtractionService $fileExtractor): void
+    {
+        if ($source->scrape_status !== 'fetched' || empty(trim((string) $source->raw_content))) {
+            return;
+        }
+
+        $parsed = $fileExtractor->extractFromText((string) $source->raw_content, $source->label);
+        if ($parsed !== []) {
+            $data = is_array($source->extracted_data) ? $source->extracted_data : [];
+            $data['parsed_facts'] = $parsed;
+            $source->update(['extracted_data' => $data]);
+        }
     }
 }

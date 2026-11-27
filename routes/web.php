@@ -26,6 +26,7 @@ Route::prefix('projects')->name('projects.')->group(function (): void {
 
     // Step 3: Studio Editor, Section Regeneration, Rollback, Theme & Publishing
     Route::get('/{project}/studio', [StudioController::class, 'show'])->name('studio');
+    Route::post('/{project}/regenerate-all', [StudioController::class, 'regenerateAll'])->name('regenerate_all');
     Route::patch('/{project}/sections/{section}', [StudioController::class, 'updateSection'])->name('sections.update');
     Route::post('/{project}/sections/{section}/regenerate', [StudioController::class, 'regenerateSection'])->name('sections.regenerate');
     Route::post('/{project}/sections/{section}/rollback/{revision}', [StudioController::class, 'rollbackRevision'])->name('sections.rollback');

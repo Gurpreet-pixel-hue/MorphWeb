@@ -181,6 +181,18 @@ export default function Studio({ project, publicUrl }: StudioProps) {
                         >
                             Fact Ledger ({facts.length})
                         </Link>
+                        <button
+                            type="button"
+                            disabled={busy !== null}
+                            onClick={() => {
+                                setBusy('rebuild');
+                                router.post(`/projects/${project.id}/regenerate-all`, {}, { onFinish: () => setBusy(null) });
+                            }}
+                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded border border-[var(--indigo-rule-strong)] px-3 py-1.5 text-xs font-medium hover:border-[var(--indigo-ink)] disabled:opacity-50"
+                        >
+                            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                            {busy === 'rebuild' ? 'Rebuilding...' : 'Rebuild Full Site'}
+                        </button>
                         <div className="inline-flex rounded border border-[var(--indigo-rule)] bg-[var(--blush-canvas)] p-0.5">
                             <button
                                 type="button"
@@ -532,19 +544,31 @@ export default function Studio({ project, publicUrl }: StudioProps) {
                                         </div>
                                     )}
 
-                                    {'subheading' in editContent && (
+                                    {('subheading' in editContent || activeSection.section_key === 'hero') && (
                                         <div>
                                             <label className="block font-medium mb-1">Subheading</label>
                                             <textarea
                                                 rows={3}
-                                                value={editContent.subheading ?? ''}
+                                                value={editContent.subheading ?? editContent.body ?? ''}
                                                 onChange={(e) => setEditContent({ ...editContent, subheading: e.target.value })}
                                                 className="mw-input py-1.5 text-xs"
                                             />
                                         </div>
                                     )}
 
-                                    {'body' in editContent && (
+                                    {'lead_statement' in editContent && (
+                                        <div>
+                                            <label className="block font-medium mb-1">Lead Pull-Quote</label>
+                                            <input
+                                                type="text"
+                                                value={editContent.lead_statement ?? ''}
+                                                onChange={(e) => setEditContent({ ...editContent, lead_statement: e.target.value })}
+                                                className="mw-input py-1.5 text-xs"
+                                            />
+                                        </div>
+                                    )}
+
+                                    {'body' in editContent && activeSection.section_key !== 'hero' && (
                                         <div>
                                             <label className="block font-medium mb-1">Body Copy</label>
                                             <textarea
@@ -663,6 +687,52 @@ export default function Studio({ project, publicUrl }: StudioProps) {
                                         </div>
                                     )}
 
+                                    {activeSection.section_key === 'faq' && (
+                                        <div className="space-y-2">
+                                            <div className="flex items-center justify-between">
+                                                <span className="font-medium">Questions &amp; Answers</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setEditContent({
+                                                            ...editContent,
+                                                            faqs: [...(editContent.faqs ?? []), { q: '', a: '' }],
+                                                        })
+                                                    }
+                                                    className="font-semibold text-[var(--coral-accent)]"
+                                                >
+                                                    + Add FAQ
+                                                </button>
+                                            </div>
+                                            {(editContent.faqs ?? []).map((faq: any, idx: number) => (
+                                                <div key={idx} className="rounded border border-[var(--indigo-rule)] bg-[var(--blush-canvas)] p-2.5 space-y-1.5">
+                                                    <input
+                                                        type="text"
+                                                        value={faq.q ?? ''}
+                                                        onChange={(e) => {
+                                                            const faqs = [...(editContent.faqs ?? [])];
+                                                            faqs[idx] = { ...faqs[idx], q: e.target.value };
+                                                            setEditContent({ ...editContent, faqs });
+                                                        }}
+                                                        placeholder="Question"
+                                                        className="mw-input py-1 text-xs"
+                                                    />
+                                                    <textarea
+                                                        rows={2}
+                                                        value={faq.a ?? ''}
+                                                        onChange={(e) => {
+                                                            const faqs = [...(editContent.faqs ?? [])];
+                                                            faqs[idx] = { ...faqs[idx], a: e.target.value };
+                                                            setEditContent({ ...editContent, faqs });
+                                                        }}
+                                                        placeholder="Answer"
+                                                        className="mw-input py-1 text-xs"
+                                                    />
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+
                                     <button
                                         type="submit"
                                         disabled={busy !== null}
@@ -708,6 +778,7 @@ export default function Studio({ project, publicUrl }: StudioProps) {
                                             </button>
                                         ))}
                                     </div>
+
                                     <button
                                         type="submit"
                                         disabled={busy !== null || !regenInstruction.trim()}

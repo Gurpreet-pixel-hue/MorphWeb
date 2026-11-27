@@ -13,11 +13,13 @@ interface SitePreviewFrameProps {
 
 const THEME_STYLES: Record<
     SiteTheme,
-    { bg: string; surface: string; ink: string; muted: string; accent: string; rule: string }
+    { bg: string; surface: string; contrastBg: string; contrastInk: string; ink: string; muted: string; accent: string; rule: string }
 > = {
     'atelier-blush': {
         bg: '#FAF3F0',
         surface: '#FFFDFB',
+        contrastBg: '#1C2340',
+        contrastInk: '#FAF3F0',
         ink: '#1C2340',
         muted: '#464E70',
         accent: '#E45A45',
@@ -26,6 +28,8 @@ const THEME_STYLES: Record<
     'botanical-linen': {
         bg: '#F4F2EC',
         surface: '#FCFBF8',
+        contrastBg: '#1E2D24',
+        contrastInk: '#F4F2EC',
         ink: '#1E2D24',
         muted: '#4E5D53',
         accent: '#C2593F',
@@ -34,6 +38,8 @@ const THEME_STYLES: Record<
     'monograph-ink': {
         bg: '#141724',
         surface: '#1D2133',
+        contrastBg: '#F7F3EE',
+        contrastInk: '#141724',
         ink: '#F7F3EE',
         muted: '#B6BCD1',
         accent: '#F06A52',
@@ -52,6 +58,8 @@ export default function SitePreviewFrame({
 }: SitePreviewFrameProps) {
     const palette = THEME_STYLES[theme] ?? THEME_STYLES['atelier-blush'];
     const visibleSections = sections.filter((s) => s.is_visible);
+    const words = businessName.trim().split(/\s+/);
+    const initials = ((words[0]?.[0] ?? 'B') + (words[1]?.[0] ?? '')).toUpperCase();
 
     return (
         <div className="flex justify-center">
@@ -81,9 +89,11 @@ export default function SitePreviewFrame({
                             />
                         ) : (
                             <span
-                                style={{ backgroundColor: palette.accent }}
-                                className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
-                            />
+                                style={{ backgroundColor: palette.contrastBg, color: palette.contrastInk }}
+                                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded font-mono-meta text-[10px] font-semibold"
+                            >
+                                {initials}
+                            </span>
                         )}
                         <span className="truncate font-display text-sm font-semibold">{businessName}</span>
                     </div>
@@ -115,13 +125,15 @@ export default function SitePreviewFrame({
                                     borderColor: palette.rule,
                                     outline: isSelected ? `2px solid ${palette.accent}` : 'none',
                                     outlineOffset: '-2px',
+                                    backgroundColor: section.section_key === 'highlights' ? palette.contrastBg : undefined,
+                                    color: section.section_key === 'highlights' ? palette.contrastInk : undefined,
                                 }}
                                 className="cursor-pointer px-5 py-7 transition-colors hover:bg-black/[0.02] sm:px-6"
                             >
                                 <div className="mb-3 flex items-center justify-between">
                                     <span
-                                        style={{ color: palette.muted }}
-                                        className="font-mono-meta text-[10px] uppercase tracking-widest"
+                                        style={{ color: section.section_key === 'highlights' ? palette.contrastInk : palette.muted }}
+                                        className="font-mono-meta text-[10px] uppercase tracking-widest opacity-75"
                                     >
                                         {section.section_key} · v{section.version}
                                     </span>
@@ -136,8 +148,8 @@ export default function SitePreviewFrame({
                                 </div>
 
                                 {section.section_key === 'hero' && (
-                                    <div className={`grid gap-5 ${c.image_url && viewport === 'desktop' ? 'md:grid-cols-12 md:items-center' : ''}`}>
-                                        <div className={c.image_url && viewport === 'desktop' ? 'md:col-span-7' : ''}>
+                                    <div className={`grid gap-5 ${viewport === 'desktop' ? 'md:grid-cols-12 md:items-center' : ''}`}>
+                                        <div className={viewport === 'desktop' ? 'md:col-span-7' : ''}>
                                             {c.eyebrow && (
                                                 <p style={{ color: palette.accent }} className="font-mono-meta text-xs uppercase tracking-wider mb-2">
                                                     {c.eyebrow}
@@ -146,36 +158,78 @@ export default function SitePreviewFrame({
                                             <h2 className="font-display text-2xl sm:text-3xl font-semibold leading-tight">
                                                 {c.heading || businessName}
                                             </h2>
-                                            {c.subheading && (
-                                                <p style={{ color: palette.muted }} className="mt-3 text-sm sm:text-base leading-relaxed">
-                                                    {c.subheading}
+                                            {(c.subheading || c.body) && (
+                                                <p style={{ color: palette.muted }} className="mt-3 text-sm leading-relaxed">
+                                                    {c.subheading || c.body}
                                                 </p>
                                             )}
-                                            {c.cta_label && (
-                                                <span
-                                                    style={{ backgroundColor: palette.accent, color: '#FFFFFF' }}
-                                                    className="mt-5 inline-block rounded px-4 py-2 text-xs font-semibold"
-                                                >
-                                                    {c.cta_label}
-                                                </span>
-                                            )}
+                                            <div className="mt-4 flex flex-wrap gap-2">
+                                                {c.cta_label && (
+                                                    <span
+                                                        style={{ backgroundColor: palette.accent, color: '#FFFFFF' }}
+                                                        className="inline-block rounded px-4 py-2 text-xs font-semibold"
+                                                    >
+                                                        {c.cta_label}
+                                                    </span>
+                                                )}
+                                                {c.secondary_cta_label && (
+                                                    <span
+                                                        style={{ borderColor: palette.rule, backgroundColor: palette.surface }}
+                                                        className="inline-block rounded border px-3.5 py-2 text-xs font-medium"
+                                                    >
+                                                        {c.secondary_cta_label}
+                                                    </span>
+                                                )}
+                                            </div>
                                         </div>
-                                        {c.image_url && (
-                                            <div className={viewport === 'desktop' ? 'md:col-span-5' : ''}>
+                                        <div className={viewport === 'desktop' ? 'md:col-span-5' : ''}>
+                                            {c.image_url ? (
                                                 <img
                                                     src={c.image_url}
                                                     alt={c.heading || businessName}
                                                     className="aspect-[4/3] w-full rounded object-cover"
                                                 />
+                                            ) : (
+                                                <div
+                                                    style={{ backgroundColor: palette.contrastBg, color: palette.contrastInk }}
+                                                    className="rounded p-4 text-xs"
+                                                >
+                                                    <div className="font-mono-meta text-[9px] uppercase opacity-70">Verified Profile</div>
+                                                    <div className="mt-1 font-display text-xl font-semibold">{initials}</div>
+                                                    {Array.isArray(c.quick_facts) && c.quick_facts.length > 0 && (
+                                                        <div className="mt-3 space-y-1.5 border-t border-white/15 pt-2.5">
+                                                            {c.quick_facts.slice(0, 3).map((qf: any, idx: number) => (
+                                                                <div key={idx} className="flex justify-between gap-2 text-[11px]">
+                                                                    <span className="opacity-70">{qf.label}</span>
+                                                                    <span className="font-medium truncate">{qf.value}</span>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {section.section_key === 'highlights' && (
+                                    <div className={`grid gap-3 ${viewport === 'desktop' ? 'sm:grid-cols-2' : ''}`}>
+                                        {(c.items || []).map((hl: any, idx: number) => (
+                                            <div key={idx} style={{ borderColor: palette.accent }} className="border-l-2 pl-3">
+                                                <div className="font-mono-meta text-[10px] uppercase opacity-75">{hl.label}</div>
+                                                <div className="font-display text-sm font-semibold mt-0.5">{hl.value}</div>
                                             </div>
-                                        )}
+                                        ))}
                                     </div>
                                 )}
 
                                 {section.section_key === 'about' && (
-                                    <div className="max-w-2xl">
+                                    <div className="space-y-2.5">
                                         <h3 className="font-display text-xl font-semibold">{c.heading || section.title}</h3>
-                                        <p style={{ color: palette.muted }} className="mt-2.5 text-sm leading-relaxed whitespace-pre-line">
+                                        {c.lead_statement && (
+                                            <p className="font-display text-base font-medium leading-snug">{c.lead_statement}</p>
+                                        )}
+                                        <p style={{ color: palette.muted }} className="text-sm leading-relaxed whitespace-pre-line">
                                             {c.body}
                                         </p>
                                     </div>
@@ -183,25 +237,25 @@ export default function SitePreviewFrame({
 
                                 {section.section_key === 'offerings' && (
                                     <div>
-                                        <h3 className="font-display text-xl font-semibold mb-4">{c.heading || section.title}</h3>
-                                        <div className="divide-y border-y" style={{ borderColor: palette.rule }}>
+                                        <h3 className="font-display text-xl font-semibold mb-3">{c.heading || section.title}</h3>
+                                        <div className={`grid gap-2.5 ${viewport === 'desktop' && (c.items?.length ?? 0) <= 6 ? 'sm:grid-cols-2' : ''}`}>
                                             {(c.items || []).map((item: any, idx: number) => (
                                                 <div
                                                     key={idx}
-                                                    style={{ borderColor: palette.rule }}
-                                                    className="flex items-baseline justify-between gap-4 py-3"
+                                                    style={{ borderColor: palette.rule, backgroundColor: palette.surface }}
+                                                    className="rounded border p-3"
                                                 >
-                                                    <div>
+                                                    <div className="flex items-baseline justify-between gap-2">
                                                         <div className="text-sm font-semibold">{item.name}</div>
-                                                        {item.description && (
-                                                            <div style={{ color: palette.muted }} className="text-xs mt-0.5">
-                                                                {item.description}
+                                                        {item.price && (
+                                                            <div style={{ color: palette.accent }} className="font-mono-meta text-xs font-medium shrink-0">
+                                                                {item.price}
                                                             </div>
                                                         )}
                                                     </div>
-                                                    {item.price && (
-                                                        <div className="font-mono-meta text-xs font-medium shrink-0">
-                                                            {item.price}
+                                                    {item.description && (
+                                                        <div style={{ color: palette.muted }} className="text-xs mt-1">
+                                                            {item.description}
                                                         </div>
                                                     )}
                                                 </div>
@@ -241,10 +295,10 @@ export default function SitePreviewFrame({
                                                     {c.address}
                                                 </p>
                                             )}
-                                            {c.maps_url && (
-                                                <span style={{ color: palette.accent }} className="mt-2 inline-block text-xs font-semibold underline">
-                                                    Open in Google Maps
-                                                </span>
+                                            {c.service_mode && (
+                                                <p style={{ color: palette.accent }} className="mt-1 font-mono-meta text-xs">
+                                                    {c.service_mode}
+                                                </p>
                                             )}
                                         </div>
                                         {c.hours && (
