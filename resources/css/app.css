@@ -1,0 +1,121 @@
+@import 'tailwindcss';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source '../js/**/*.tsx';
+@source '../js/**/*.ts';
+@source '../views/**/*.blade.php';
+
+:root {
+    /* 60% Primary Blush */
+    --blush-canvas: #FAF3F0;
+    --blush-surface: #F3E7E1;
+    --blush-paper: #FFFDFB;
+
+    /* 30% Secondary Editorial Indigo */
+    --indigo-ink: #1C2340;
+    --indigo-muted: #464E70;
+    --indigo-rule: rgba(28, 35, 64, 0.14);
+    --indigo-rule-strong: rgba(28, 35, 64, 0.28);
+
+    /* 10% Accent Coral */
+    --coral-accent: #E45A45;
+    --coral-hover: #C94532;
+    --coral-tint: #FCEBE8;
+
+    /* Semantic editorial inks */
+    --sage-verified: #245B43;
+    --sage-tint: #EAF3EE;
+    --ochre-warn: #98570F;
+    --ochre-tint: #FCF2E3;
+    --crimson-error: #B3261E;
+    --crimson-tint: #FCEAE8;
+}
+
+@layer base {
+    html,
+    body {
+        background-color: var(--blush-canvas);
+        color: var(--indigo-ink);
+        font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+        overflow-x: clip;
+    }
+
+    h1, h2, h3, .font-display {
+        font-family: 'Fraunces', Georgia, serif;
+        letter-spacing: -0.02em;
+    }
+
+    .font-mono-meta {
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+}
+
+/* Modern Web Guidance: prevent underlying page scroll while a modal <dialog> is open */
+dialog:modal {
+    overscroll-behavior: contain;
+    margin: auto;
+    border: 1px solid var(--indigo-rule-strong);
+    background-color: var(--blush-paper);
+    color: var(--indigo-ink);
+    padding: 0;
+    max-width: min(36rem, calc(100vw - 2rem));
+    width: 100%;
+    border-radius: 6px;
+}
+
+dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: rgba(28, 35, 64, 0.48);
+}
+
+/* Modern Web Guidance: validate input only after interaction (:user-invalid / :user-valid) */
+.mw-input {
+    width: 100%;
+    background-color: var(--blush-paper);
+    border: 1px solid var(--indigo-rule-strong);
+    border-radius: 4px;
+    padding: 0.625rem 0.875rem;
+    color: var(--indigo-ink);
+    font-size: 0.9375rem;
+    transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.mw-input:focus {
+    outline: 2px solid var(--indigo-ink);
+    outline-offset: 1px;
+}
+
+.mw-input:is(:user-invalid, .user-invalid-fallback) {
+    border-color: var(--crimson-error);
+    background-color: var(--crimson-tint);
+}
+
+.mw-input:is(:user-invalid, .user-invalid-fallback) + .mw-error-msg {
+    display: block;
+}
+
+.mw-input:is(:user-valid, .user-valid-fallback):not(:placeholder-shown) {
+    border-color: var(--sage-verified);
+}
+
+.mw-error-msg {
+    display: none;
+    color: var(--crimson-error);
+    font-size: 0.8125rem;
+    margin-top: 0.35rem;
+    font-weight: 500;
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+    position: absolute !important;
+    clip-path: inset(50%) !important;
+    overflow: hidden !important;
+    width: 1px !important;
+    height: 1px !important;
+    margin: -1px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    white-space: nowrap !important;
+}
