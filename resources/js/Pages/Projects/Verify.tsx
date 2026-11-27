@@ -1,5 +1,6 @@
 import { ChangeEvent, FormEvent, useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
     AlertTriangle,
     ArrowRight,
@@ -44,9 +45,14 @@ export default function Verify({ project, factLabels }: VerifyProps) {
     const [conflictCustom, setConflictCustom] = useState<Record<number, string>>({});
     const [questionDrafts, setQuestionDrafts] = useState<Record<number, string>>({});
 
-    // Quick add/edit fact state
     const [factKey, setFactKey] = useState('phone');
     const [factValue, setFactValue] = useState('');
+
+    const totalBlockers =
+        (hasMultipleUnselected ? 1 : 0) +
+        unresolvedConflicts.length +
+        blockedSources.length +
+        pendingQuestions.length;
 
     const selectCandidate = (mode: 'select' | 'none', candidateId?: number) => {
         setBusyId(`cand-${candidateId ?? 'none'}`);
@@ -130,8 +136,7 @@ export default function Verify({ project, factLabels }: VerifyProps) {
         );
     };
 
-    const canGenerateStrictly =
-        !hasMultipleUnselected && unresolvedConflicts.length === 0 && blockedSources.length === 0 && pendingQuestions.length === 0;
+    const canGenerateStrictly = totalBlockers === 0;
     const canGenerateWithOmit = !hasMultipleUnselected && unresolvedConflicts.length === 0;
 
     return (
@@ -143,13 +148,14 @@ export default function Verify({ project, factLabels }: VerifyProps) {
         >
             <Head title={`Verify Facts — ${project.business_name || 'Business'}`} />
 
-            <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
-                <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--indigo-rule)] pb-6">
+            <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
+                {/* Header & Responsive Action Bar */}
+                <div className="flex flex-col gap-5 border-b border-[var(--indigo-rule)] pb-6 md:flex-row md:items-end md:justify-between">
                     <div>
                         <p className="font-mono-meta text-xs uppercase tracking-widest text-[var(--coral-accent)]">
                             Step 02 / Fact Verification Desk
                         </p>
-                        <h1 className="mt-2 font-display text-3xl font-semibold">
+                        <h1 className="mw-section-title mt-2 font-display font-semibold">
                             Confirm what is true before we write your site
                         </h1>
                         <p className="mt-1.5 text-sm text-[var(--indigo-muted)]">
@@ -157,11 +163,11 @@ export default function Verify({ project, factLabels }: VerifyProps) {
                         </p>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
                         {(project.sections?.length ?? 0) > 0 && (
                             <Link
                                 href={`/projects/${project.id}/studio`}
-                                className="rounded border border-[var(--indigo-rule-strong)] bg-[var(--blush-paper)] px-4 py-2.5 text-xs font-semibold text-[var(--indigo-ink)] hover:border-[var(--indigo-ink)]"
+                                className="inline-flex min-h-[42px] items-center justify-center rounded border border-[var(--indigo-rule-strong)] bg-[var(--blush-paper)] px-4 py-2 text-xs font-semibold text-[var(--indigo-ink)] hover:border-[var(--indigo-ink)]"
                             >
                                 Back to Studio
                             </Link>
@@ -170,7 +176,7 @@ export default function Verify({ project, factLabels }: VerifyProps) {
                             type="button"
                             disabled={!canGenerateWithOmit || busyId === 'generate'}
                             onClick={() => generateSite(!canGenerateStrictly)}
-                            className="inline-flex items-center gap-2 rounded bg-[var(--coral-accent)] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[var(--coral-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+                            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded bg-[var(--coral-accent)] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[var(--coral-hover)] disabled:cursor-not-allowed disabled:opacity-50"
                         >
                             {busyId === 'generate'
                                 ? 'Building Website...'
@@ -182,359 +188,417 @@ export default function Verify({ project, factLabels }: VerifyProps) {
                     </div>
                 </div>
 
-                {/* Edge Case 1: Same-Name Disambiguation */}
-                {candidates.length > 0 && (
-                    <section className="mt-8 rounded-md border border-[var(--indigo-rule-strong)] bg-[var(--blush-paper)] p-6">
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                            <div>
-                                <span className="font-mono-meta text-xs uppercase tracking-wider text-[var(--ochre-warn)]">
-                                    Edge Case 01 / Business Disambiguation
-                                </span>
-                                <h2 className="mt-1 font-display text-xl font-semibold">
-                                    {hasMultipleUnselected
-                                        ? `We found ${candidates.length} matching businesses — which one is yours?`
-                                        : 'Confirmed Business Match'}
-                                </h2>
-                            </div>
-                            <button
-                                type="button"
-                                disabled={busyId !== null}
-                                onClick={() => selectCandidate('none')}
-                                className="rounded border border-[var(--indigo-rule-strong)] px-3 py-1.5 text-xs font-medium text-[var(--indigo-muted)] hover:border-[var(--indigo-ink)] hover:text-[var(--indigo-ink)]"
-                            >
-                                None of these — use only my files
-                            </button>
-                        </div>
+                {/* Animated Verification Readiness Strip */}
+                <div className="mt-6 rounded-lg border border-[var(--indigo-rule)] bg-[var(--blush-paper)] p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-[var(--indigo-ink)]">
+                            {totalBlockers === 0
+                                ? 'All verification checks cleared'
+                                : `${totalBlockers} open item${totalBlockers === 1 ? '' : 's'} remaining`}
+                        </span>
+                        <span className="font-mono-meta text-[11px] text-[var(--indigo-muted)]">
+                            {facts.filter((f) => f.verification_status === 'verified').length} verified facts · {sources.length} sources
+                        </span>
+                    </div>
+                    <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded bg-[var(--blush-surface)]">
+                        <motion.div
+                            className="h-full rounded bg-[var(--sage-verified)]"
+                            initial={false}
+                            animate={{
+                                width: totalBlockers === 0 ? '100%' : `${Math.max(18, 100 - totalBlockers * 16)}%`,
+                            }}
+                            transition={{ type: 'spring', stiffness: 200, damping: 24 }}
+                        />
+                    </div>
+                </div>
 
-                        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                            {candidates.map((cand: DisambiguationCandidate) => (
-                                <div
-                                    key={cand.id}
-                                    className={`rounded border p-4 transition-colors ${
-                                        cand.is_selected
-                                            ? 'border-[var(--sage-verified)] bg-[var(--sage-tint)]/55'
-                                            : 'border-[var(--indigo-rule)] bg-[var(--blush-canvas)]'
-                                    }`}
-                                >
-                                    <div className="flex items-start justify-between gap-3">
-                                        <div>
-                                            <div className="font-semibold text-[var(--indigo-ink)]">{cand.name}</div>
-                                            {cand.category && (
-                                                <div className="font-mono-meta text-[11px] text-[var(--indigo-muted)]">
-                                                    {cand.category}
-                                                </div>
-                                            )}
-                                        </div>
-                                        <span className="font-mono-meta text-[11px] text-[var(--indigo-muted)]">
-                                            {Math.round(cand.confidence * 100)}% match
-                                        </span>
-                                    </div>
-                                    {cand.address && (
-                                        <p className="mt-2 text-xs text-[var(--indigo-ink)]">{cand.address}</p>
-                                    )}
-                                    {cand.phone_snippet && (
-                                        <p className="mt-1 font-mono-meta text-xs text-[var(--indigo-muted)]">
-                                            {cand.phone_snippet}
-                                        </p>
-                                    )}
-                                    {cand.summary && (
-                                        <p className="mt-2 text-xs text-[var(--indigo-muted)]">{cand.summary}</p>
-                                    )}
-                                    <div className="mt-3 flex items-center justify-between gap-2">
-                                        {cand.source_url ? (
-                                            <a
-                                                href={cand.source_url}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                className="inline-flex items-center gap-1 text-xs text-[var(--indigo-muted)] underline hover:text-[var(--indigo-ink)]"
-                                            >
-                                                Source
-                                                <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                                            </a>
-                                        ) : (
-                                            <span />
-                                        )}
-                                        <button
-                                            type="button"
-                                            disabled={busyId !== null}
-                                            onClick={() => selectCandidate('select', cand.id)}
-                                            className={`rounded px-3 py-1.5 text-xs font-semibold ${
-                                                cand.is_selected
-                                                    ? 'bg-[var(--sage-verified)] text-white'
-                                                    : 'bg-[var(--indigo-ink)] text-white hover:bg-[#2A3359]'
-                                            }`}
-                                        >
-                                            {cand.is_selected ? 'Confirmed' : 'This is my business'}
-                                        </button>
-                                    </div>
+                {/* Edge Case 1: Same-Name Disambiguation */}
+                <AnimatePresence>
+                    {candidates.length > 0 && (
+                        <motion.section
+                            initial={{ opacity: 0, y: 12 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            className="mt-8 rounded-lg border border-[var(--indigo-rule-strong)] bg-[var(--blush-paper)] p-5 sm:p-6"
+                        >
+                            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                                <div>
+                                    <span className="font-mono-meta text-xs uppercase tracking-wider text-[var(--ochre-warn)]">
+                                        Edge Case 01 / Business Disambiguation
+                                    </span>
+                                    <h2 className="mt-1 font-display text-xl font-semibold">
+                                        {hasMultipleUnselected
+                                            ? `We found ${candidates.length} matching businesses — which one is yours?`
+                                            : 'Confirmed Business Match'}
+                                    </h2>
                                 </div>
-                            ))}
-                        </div>
-                    </section>
-                )}
+                                <button
+                                    type="button"
+                                    disabled={busyId !== null}
+                                    onClick={() => selectCandidate('none')}
+                                    className="min-h-[38px] self-start rounded border border-[var(--indigo-rule-strong)] px-3 py-1.5 text-xs font-medium text-[var(--indigo-muted)] hover:border-[var(--indigo-ink)] hover:text-[var(--indigo-ink)] sm:self-auto"
+                                >
+                                    None of these — use only my files
+                                </button>
+                            </div>
+
+                            <div className="mt-4 grid gap-3 md:grid-cols-2">
+                                {candidates.map((cand: DisambiguationCandidate) => (
+                                    <motion.div
+                                        key={cand.id}
+                                        layout
+                                        className={`rounded border p-4 transition-colors ${
+                                            cand.is_selected
+                                                ? 'border-[var(--sage-verified)] bg-[var(--sage-tint)]/55'
+                                                : 'border-[var(--indigo-rule)] bg-[var(--blush-canvas)]'
+                                        }`}
+                                    >
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div>
+                                                <div className="font-semibold text-[var(--indigo-ink)]">{cand.name}</div>
+                                                {cand.category && (
+                                                    <div className="font-mono-meta text-[11px] text-[var(--indigo-muted)]">
+                                                        {cand.category}
+                                                    </div>
+                                                )}
+                                            </div>
+                                            <span className="font-mono-meta text-[11px] text-[var(--indigo-muted)] shrink-0">
+                                                {Math.round(cand.confidence * 100)}% match
+                                            </span>
+                                        </div>
+                                        {cand.address && (
+                                            <p className="mt-2 text-xs text-[var(--indigo-ink)]">{cand.address}</p>
+                                        )}
+                                        {cand.phone_snippet && (
+                                            <p className="mt-1 font-mono-meta text-xs text-[var(--indigo-muted)]">
+                                                {cand.phone_snippet}
+                                            </p>
+                                        )}
+                                        {cand.summary && (
+                                            <p className="mt-2 text-xs text-[var(--indigo-muted)]">{cand.summary}</p>
+                                        )}
+                                        <div className="mt-3 flex items-center justify-between gap-2">
+                                            {cand.source_url ? (
+                                                <a
+                                                    href={cand.source_url}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="inline-flex items-center gap-1 text-xs text-[var(--indigo-muted)] underline hover:text-[var(--indigo-ink)]"
+                                                >
+                                                    Source
+                                                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                                                </a>
+                                            ) : (
+                                                <span />
+                                            )}
+                                            <button
+                                                type="button"
+                                                disabled={busyId !== null}
+                                                onClick={() => selectCandidate('select', cand.id)}
+                                                className={`min-h-[38px] rounded px-3.5 py-1.5 text-xs font-semibold ${
+                                                    cand.is_selected
+                                                        ? 'bg-[var(--sage-verified)] text-white'
+                                                        : 'bg-[var(--indigo-ink)] text-white hover:bg-[#2A3359]'
+                                                }`}
+                                            >
+                                                {cand.is_selected ? 'Confirmed' : 'This is my business'}
+                                            </button>
+                                        </div>
+                                    </motion.div>
+                                ))}
+                            </div>
+                        </motion.section>
+                    )}
+                </AnimatePresence>
 
                 {/* Edge Case 3: Blocked Social Sites */}
-                {blockedSources.length > 0 && (
-                    <section className="mt-8 rounded-md border border-[var(--ochre-warn)]/40 bg-[var(--ochre-tint)]/55 p-6">
-                        <div className="flex items-start gap-3">
-                            <Lock className="mt-1 h-5 w-5 shrink-0 text-[var(--ochre-warn)]" aria-hidden="true" />
-                            <div className="flex-1">
-                                <span className="font-mono-meta text-xs uppercase tracking-wider text-[var(--ochre-warn)]">
-                                    Edge Case 03 / Blocked Social Scraping
-                                </span>
-                                <h2 className="mt-1 font-display text-xl font-semibold">
-                                    Some social links blocked automated reading
-                                </h2>
-                                <p className="mt-1 text-xs text-[var(--indigo-muted)]">
-                                    We never guess private profile details. Paste the bio/about text, upload a screenshot, or keep the verified link only.
-                                </p>
+                <AnimatePresence>
+                    {blockedSources.length > 0 && (
+                        <motion.section
+                            initial={{ opacity: 0, y: 12 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, height: 0 }}
+                            className="mt-8 rounded-lg border border-[var(--ochre-warn)]/40 bg-[var(--ochre-tint)]/55 p-5 sm:p-6"
+                        >
+                            <div className="flex items-start gap-3">
+                                <Lock className="mt-1 h-5 w-5 shrink-0 text-[var(--ochre-warn)]" aria-hidden="true" />
+                                <div className="min-w-0 flex-1">
+                                    <span className="font-mono-meta text-xs uppercase tracking-wider text-[var(--ochre-warn)]">
+                                        Edge Case 03 / Blocked Social Scraping
+                                    </span>
+                                    <h2 className="mt-1 font-display text-xl font-semibold">
+                                        Some social links blocked automated reading
+                                    </h2>
+                                    <p className="mt-1 text-xs text-[var(--indigo-muted)]">
+                                        We never guess private profile details. Paste the bio/about text, upload a screenshot, or keep the verified link only.
+                                    </p>
 
-                                <div className="mt-4 space-y-4">
-                                    {blockedSources.map((src) => (
-                                        <div
-                                            key={src.id}
-                                            className="rounded border border-[var(--indigo-rule)] bg-[var(--blush-paper)] p-4"
-                                        >
-                                            <div className="flex flex-wrap items-center justify-between gap-2">
-                                                <div>
-                                                    <div className="text-sm font-semibold">{src.label}</div>
-                                                    {src.url && (
-                                                        <div className="font-mono-meta text-xs text-[var(--indigo-muted)] break-all">
-                                                            {src.url}
-                                                        </div>
-                                                    )}
-                                                </div>
-                                                <button
-                                                    type="button"
-                                                    disabled={busyId !== null}
-                                                    onClick={() => submitBlockedFallback(src, 'keep_link_only')}
-                                                    className="rounded border border-[var(--indigo-rule-strong)] px-3 py-1.5 text-xs font-medium hover:border-[var(--indigo-ink)]"
-                                                >
-                                                    Keep as Link Only
-                                                </button>
-                                            </div>
-                                            {src.scrape_note && (
-                                                <p className="mt-2 text-xs text-[var(--ochre-warn)]">{src.scrape_note}</p>
-                                            )}
-
-                                            <div className="mt-3 grid gap-3 sm:grid-cols-12">
-                                                <div className="sm:col-span-8">
-                                                    <textarea
-                                                        rows={2}
-                                                        value={bioDrafts[src.id] ?? ''}
-                                                        onChange={(e) =>
-                                                            setBioDrafts((prev) => ({
-                                                                ...prev,
-                                                                [src.id]: e.target.value,
-                                                            }))
-                                                        }
-                                                        placeholder="Paste bio, phone number, address, or hours from this profile..."
-                                                        aria-label={`Paste bio for ${src.label}`}
-                                                        className="mw-input text-xs"
-                                                    />
-                                                </div>
-                                                <div className="flex flex-col gap-2 sm:col-span-4">
-                                                    <button
-                                                        type="button"
-                                                        disabled={busyId !== null || !(bioDrafts[src.id] ?? '').trim()}
-                                                        onClick={() => submitBlockedFallback(src, 'paste_bio')}
-                                                        className="rounded bg-[var(--indigo-ink)] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
-                                                    >
-                                                        Extract Pasted Text
-                                                    </button>
-                                                    <label className="cursor-pointer rounded border border-[var(--indigo-rule-strong)] px-3 py-1.5 text-center text-xs font-medium hover:border-[var(--indigo-ink)]">
-                                                        Upload Screenshot
-                                                        <input
-                                                            type="file"
-                                                            accept="image/*"
-                                                            className="sr-only"
-                                                            onChange={(e: ChangeEvent<HTMLInputElement>) => {
-                                                                const file = e.target.files?.[0];
-                                                                if (file) {
-                                                                    submitBlockedFallback(src, 'upload_screenshot', file);
-                                                                }
-                                                            }}
-                                                        />
-                                                    </label>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        </div>
-                    </section>
-                )}
-
-                {/* Edge Case 2: Sources That Disagree */}
-                {unresolvedConflicts.length > 0 && (
-                    <section className="mt-8 rounded-md border border-[var(--crimson-error)]/35 bg-[var(--crimson-tint)]/60 p-6">
-                        <div className="flex items-start gap-3">
-                            <AlertTriangle className="mt-1 h-5 w-5 shrink-0 text-[var(--crimson-error)]" aria-hidden="true" />
-                            <div className="flex-1">
-                                <span className="font-mono-meta text-xs uppercase tracking-wider text-[var(--crimson-error)]">
-                                    Edge Case 02 / Sources Disagree
-                                </span>
-                                <h2 className="mt-1 font-display text-xl font-semibold">
-                                    Conflicting facts need your confirmation
-                                </h2>
-                                <p className="mt-1 text-xs text-[var(--indigo-muted)]">
-                                    Different sources reported different values. Pick the accurate one, keep both (if applicable), or enter the right value.
-                                </p>
-
-                                <div className="mt-4 space-y-4">
-                                    {unresolvedConflicts.map((conflict) => (
-                                        <div
-                                            key={conflict.id}
-                                            className="rounded border border-[var(--indigo-rule)] bg-[var(--blush-paper)] p-5"
-                                        >
-                                            <div className="text-sm font-semibold">
-                                                Conflict on: <span className="text-[var(--coral-accent)]">{conflict.label}</span>
-                                            </div>
-                                            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                                                {conflict.candidates_json.map((cand, idx) => (
-                                                    <div
-                                                        key={idx}
-                                                        className="flex flex-col justify-between rounded border border-[var(--indigo-rule)] bg-[var(--blush-canvas)] p-3.5"
-                                                    >
-                                                        <div>
-                                                            <div className="font-mono-meta text-[11px] text-[var(--indigo-muted)]">
-                                                                {cand.source_label}
+                                    <div className="mt-4 space-y-4">
+                                        {blockedSources.map((src) => (
+                                            <div
+                                                key={src.id}
+                                                className="rounded border border-[var(--indigo-rule)] bg-[var(--blush-paper)] p-4"
+                                            >
+                                                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                                                    <div className="min-w-0">
+                                                        <div className="text-sm font-semibold">{src.label}</div>
+                                                        {src.url && (
+                                                            <div className="font-mono-meta text-xs text-[var(--indigo-muted)] break-all">
+                                                                {src.url}
                                                             </div>
-                                                            <div className="mt-1 text-sm font-semibold break-words">
-                                                                {cand.display_value}
-                                                            </div>
-                                                        </div>
-                                                        <button
-                                                            type="button"
-                                                            disabled={busyId !== null}
-                                                            onClick={() => resolveConflict(conflict, 'pick', cand.display_value)}
-                                                            className="mt-3 rounded bg-[var(--indigo-ink)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#2A3359]"
-                                                        >
-                                                            Use This Value
-                                                        </button>
+                                                        )}
                                                     </div>
-                                                ))}
-                                            </div>
-
-                                            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--indigo-rule)] pt-3">
-                                                {conflict.candidates_json.length >= 2 && (
                                                     <button
                                                         type="button"
                                                         disabled={busyId !== null}
-                                                        onClick={() =>
-                                                            resolveConflict(
-                                                                conflict,
-                                                                'keep_both',
-                                                                conflict.candidates_json[0].display_value,
-                                                                conflict.candidates_json[1].display_value
-                                                            )
-                                                        }
-                                                        className="rounded border border-[var(--indigo-rule-strong)] px-3 py-1.5 text-xs font-medium hover:border-[var(--indigo-ink)]"
+                                                        onClick={() => submitBlockedFallback(src, 'keep_link_only')}
+                                                        className="min-h-[38px] self-start rounded border border-[var(--indigo-rule-strong)] px-3 py-1.5 text-xs font-medium hover:border-[var(--indigo-ink)] sm:self-auto shrink-0"
                                                     >
-                                                        Keep Both (Primary + Secondary)
+                                                        Keep as Link Only
                                                     </button>
+                                                </div>
+                                                {src.scrape_note && (
+                                                    <p className="mt-2 text-xs text-[var(--ochre-warn)]">{src.scrape_note}</p>
                                                 )}
-                                                <input
-                                                    type="text"
-                                                    value={conflictCustom[conflict.id] ?? ''}
-                                                    onChange={(e) =>
-                                                        setConflictCustom((prev) => ({
-                                                            ...prev,
-                                                            [conflict.id]: e.target.value,
-                                                        }))
-                                                    }
-                                                    placeholder="Or enter a different verified value..."
-                                                    aria-label={`Custom verified value for ${conflict.label}`}
-                                                    className="mw-input max-w-xs py-1.5 text-xs"
-                                                />
-                                                <button
-                                                    type="button"
-                                                    disabled={busyId !== null || !(conflictCustom[conflict.id] ?? '').trim()}
-                                                    onClick={() =>
-                                                        resolveConflict(conflict, 'custom', conflictCustom[conflict.id] ?? '')
-                                                    }
-                                                    className="rounded bg-[var(--coral-accent)] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
-                                                >
-                                                    Save Custom
-                                                </button>
+
+                                                <div className="mt-3 grid gap-3 md:grid-cols-12">
+                                                    <div className="md:col-span-8">
+                                                        <textarea
+                                                            rows={2}
+                                                            value={bioDrafts[src.id] ?? ''}
+                                                            onChange={(e) =>
+                                                                setBioDrafts((prev) => ({
+                                                                    ...prev,
+                                                                    [src.id]: e.target.value,
+                                                                }))
+                                                            }
+                                                            placeholder="Paste bio, phone number, address, or hours from this profile..."
+                                                            aria-label={`Paste bio for ${src.label}`}
+                                                            className="mw-input text-xs"
+                                                        />
+                                                    </div>
+                                                    <div className="flex flex-col gap-2 md:col-span-4">
+                                                        <button
+                                                            type="button"
+                                                            disabled={busyId !== null || !(bioDrafts[src.id] ?? '').trim()}
+                                                            onClick={() => submitBlockedFallback(src, 'paste_bio')}
+                                                            className="min-h-[38px] rounded bg-[var(--indigo-ink)] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                                                        >
+                                                            Extract Pasted Text
+                                                        </button>
+                                                        <label className="flex min-h-[38px] cursor-pointer items-center justify-center rounded border border-[var(--indigo-rule-strong)] px-3 py-1.5 text-center text-xs font-medium hover:border-[var(--indigo-ink)]">
+                                                            Upload Screenshot
+                                                            <input
+                                                                type="file"
+                                                                accept="image/*"
+                                                                className="sr-only"
+                                                                onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                                                                    const file = e.target.files?.[0];
+                                                                    if (file) {
+                                                                        submitBlockedFallback(src, 'upload_screenshot', file);
+                                                                    }
+                                                                }}
+                                                            />
+                                                        </label>
+                                                    </div>
+                                                </div>
                                             </div>
-                                        </div>
-                                    ))}
+                                        ))}
+                                    </div>
                                 </div>
                             </div>
-                        </div>
-                    </section>
-                )}
+                        </motion.section>
+                    )}
+                </AnimatePresence>
+
+                {/* Edge Case 2: Sources That Disagree */}
+                <AnimatePresence>
+                    {unresolvedConflicts.length > 0 && (
+                        <motion.section
+                            initial={{ opacity: 0, y: 12 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, height: 0 }}
+                            className="mt-8 rounded-lg border border-[var(--crimson-error)]/35 bg-[var(--crimson-tint)]/60 p-5 sm:p-6"
+                        >
+                            <div className="flex items-start gap-3">
+                                <AlertTriangle className="mt-1 h-5 w-5 shrink-0 text-[var(--crimson-error)]" aria-hidden="true" />
+                                <div className="min-w-0 flex-1">
+                                    <span className="font-mono-meta text-xs uppercase tracking-wider text-[var(--crimson-error)]">
+                                        Edge Case 02 / Sources Disagree
+                                    </span>
+                                    <h2 className="mt-1 font-display text-xl font-semibold">
+                                        Conflicting facts need your confirmation
+                                    </h2>
+                                    <p className="mt-1 text-xs text-[var(--indigo-muted)]">
+                                        Different sources reported different values. Pick the accurate one, keep both, or enter a custom value.
+                                    </p>
+
+                                    <div className="mt-4 space-y-4">
+                                        {unresolvedConflicts.map((conflict) => (
+                                            <motion.div
+                                                key={conflict.id}
+                                                layout
+                                                className="rounded border border-[var(--indigo-rule)] bg-[var(--blush-paper)] p-4 sm:p-5"
+                                            >
+                                                <div className="text-sm font-semibold">
+                                                    Conflict on: <span className="text-[var(--coral-accent)]">{conflict.label}</span>
+                                                </div>
+                                                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                                                    {conflict.candidates_json.map((cand, idx) => (
+                                                        <div
+                                                            key={idx}
+                                                            className="flex flex-col justify-between rounded border border-[var(--indigo-rule)] bg-[var(--blush-canvas)] p-3.5"
+                                                        >
+                                                            <div>
+                                                                <div className="font-mono-meta text-[11px] text-[var(--indigo-muted)]">
+                                                                    {cand.source_label}
+                                                                </div>
+                                                                <div className="mt-1 text-sm font-semibold break-words">
+                                                                    {cand.display_value}
+                                                                </div>
+                                                            </div>
+                                                            <button
+                                                                type="button"
+                                                                disabled={busyId !== null}
+                                                                onClick={() => resolveConflict(conflict, 'pick', cand.display_value)}
+                                                                className="mt-3 min-h-[38px] rounded bg-[var(--indigo-ink)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#2A3359]"
+                                                            >
+                                                                Use This Value
+                                                            </button>
+                                                        </div>
+                                                    ))}
+                                                </div>
+
+                                                <div className="mt-3 flex flex-col gap-2 border-t border-[var(--indigo-rule)] pt-3 sm:flex-row sm:flex-wrap sm:items-center">
+                                                    {conflict.candidates_json.length >= 2 && (
+                                                        <button
+                                                            type="button"
+                                                            disabled={busyId !== null}
+                                                            onClick={() =>
+                                                                resolveConflict(
+                                                                    conflict,
+                                                                    'keep_both',
+                                                                    conflict.candidates_json[0].display_value,
+                                                                    conflict.candidates_json[1].display_value
+                                                                )
+                                                            }
+                                                            className="min-h-[38px] rounded border border-[var(--indigo-rule-strong)] px-3 py-1.5 text-xs font-medium hover:border-[var(--indigo-ink)]"
+                                                        >
+                                                            Keep Both (Primary + Secondary)
+                                                        </button>
+                                                    )}
+                                                    <div className="flex flex-1 gap-2 min-w-[220px]">
+                                                        <input
+                                                            type="text"
+                                                            value={conflictCustom[conflict.id] ?? ''}
+                                                            onChange={(e) =>
+                                                                setConflictCustom((prev) => ({
+                                                                    ...prev,
+                                                                    [conflict.id]: e.target.value,
+                                                                }))
+                                                            }
+                                                            placeholder="Or enter a different verified value..."
+                                                            aria-label={`Custom verified value for ${conflict.label}`}
+                                                            className="mw-input flex-1 py-1.5 text-xs"
+                                                        />
+                                                        <button
+                                                            type="button"
+                                                            disabled={busyId !== null || !(conflictCustom[conflict.id] ?? '').trim()}
+                                                            onClick={() =>
+                                                                resolveConflict(conflict, 'custom', conflictCustom[conflict.id] ?? '')
+                                                            }
+                                                            className="min-h-[38px] shrink-0 rounded bg-[var(--coral-accent)] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                                                        >
+                                                            Save Custom
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </motion.div>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        </motion.section>
+                    )}
+                </AnimatePresence>
 
                 {/* Golden Rule: Pending Questions for Missing Facts */}
-                {pendingQuestions.length > 0 && (
-                    <section className="mt-8 rounded-md border border-[var(--indigo-rule)] bg-[var(--blush-paper)] p-6">
-                        <div className="flex items-start gap-3">
-                            <HelpCircle className="mt-1 h-5 w-5 shrink-0 text-[var(--coral-accent)]" aria-hidden="true" />
-                            <div className="flex-1">
-                                <span className="font-mono-meta text-xs uppercase tracking-wider text-[var(--coral-accent)]">
-                                    Golden Rule / Missing Details
-                                </span>
-                                <h2 className="mt-1 font-display text-xl font-semibold">
-                                    Answer what you want included, or omit what is not ready
-                                </h2>
-                                <p className="mt-1 text-xs text-[var(--indigo-muted)]">
-                                    We never fill blank spots with made-up hours, addresses, or descriptions.
-                                </p>
+                <AnimatePresence>
+                    {pendingQuestions.length > 0 && (
+                        <motion.section
+                            initial={{ opacity: 0, y: 12 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, height: 0 }}
+                            className="mt-8 rounded-lg border border-[var(--indigo-rule)] bg-[var(--blush-paper)] p-5 sm:p-6"
+                        >
+                            <div className="flex items-start gap-3">
+                                <HelpCircle className="mt-1 h-5 w-5 shrink-0 text-[var(--coral-accent)]" aria-hidden="true" />
+                                <div className="min-w-0 flex-1">
+                                    <span className="font-mono-meta text-xs uppercase tracking-wider text-[var(--coral-accent)]">
+                                        Golden Rule / Missing Details
+                                    </span>
+                                    <h2 className="mt-1 font-display text-xl font-semibold">
+                                        Answer what you want included, or omit what is not ready
+                                    </h2>
+                                    <p className="mt-1 text-xs text-[var(--indigo-muted)]">
+                                        We never fill blank spots with made-up hours, addresses, or descriptions.
+                                    </p>
 
-                                <div className="mt-4 space-y-3">
-                                    {pendingQuestions.map((q) => (
-                                        <div
-                                            key={q.id}
-                                            className="rounded border border-[var(--indigo-rule)] bg-[var(--blush-canvas)] p-4"
-                                        >
-                                            <div className="text-sm font-semibold">{q.question}</div>
-                                            {q.reason && (
-                                                <div className="mt-0.5 text-xs text-[var(--indigo-muted)]">{q.reason}</div>
-                                            )}
-                                            <div className="mt-3 flex flex-wrap items-center gap-2">
-                                                <input
-                                                    type="text"
-                                                    value={questionDrafts[q.id] ?? ''}
-                                                    onChange={(e) =>
-                                                        setQuestionDrafts((prev) => ({
-                                                            ...prev,
-                                                            [q.id]: e.target.value,
-                                                        }))
-                                                    }
-                                                    placeholder={q.suggested_placeholder || 'Enter verified detail...'}
-                                                    aria-label={q.question}
-                                                    className="mw-input flex-1 min-w-[220px] py-1.5 text-xs"
-                                                />
-                                                <button
-                                                    type="button"
-                                                    disabled={busyId !== null || !(questionDrafts[q.id] ?? '').trim()}
-                                                    onClick={() => submitQuestion(q, 'answer')}
-                                                    className="rounded bg-[var(--indigo-ink)] px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-50"
-                                                >
-                                                    Save Fact
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    disabled={busyId !== null}
-                                                    onClick={() => submitQuestion(q, 'omit')}
-                                                    className="rounded border border-[var(--indigo-rule-strong)] px-3.5 py-2 text-xs font-medium text-[var(--indigo-muted)] hover:border-[var(--indigo-ink)] hover:text-[var(--indigo-ink)]"
-                                                >
-                                                    Omit from Website
-                                                </button>
-                                            </div>
-                                        </div>
-                                    ))}
+                                    <div className="mt-4 space-y-3">
+                                        {pendingQuestions.map((q) => (
+                                            <motion.div
+                                                key={q.id}
+                                                layout
+                                                className="rounded border border-[var(--indigo-rule)] bg-[var(--blush-canvas)] p-4"
+                                            >
+                                                <div className="text-sm font-semibold">{q.question}</div>
+                                                {q.reason && (
+                                                    <div className="mt-0.5 text-xs text-[var(--indigo-muted)]">{q.reason}</div>
+                                                )}
+                                                <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+                                                    <input
+                                                        type="text"
+                                                        value={questionDrafts[q.id] ?? ''}
+                                                        onChange={(e) =>
+                                                            setQuestionDrafts((prev) => ({
+                                                                ...prev,
+                                                                [q.id]: e.target.value,
+                                                            }))
+                                                        }
+                                                        placeholder={q.suggested_placeholder || 'Enter verified detail...'}
+                                                        aria-label={q.question}
+                                                        className="mw-input flex-1 py-1.5 text-xs"
+                                                    />
+                                                    <div className="flex gap-2">
+                                                        <button
+                                                            type="button"
+                                                            disabled={busyId !== null || !(questionDrafts[q.id] ?? '').trim()}
+                                                            onClick={() => submitQuestion(q, 'answer')}
+                                                            className="min-h-[40px] flex-1 rounded bg-[var(--indigo-ink)] px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-50 sm:flex-none"
+                                                        >
+                                                            Save Fact
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            disabled={busyId !== null}
+                                                            onClick={() => submitQuestion(q, 'omit')}
+                                                            className="min-h-[40px] flex-1 rounded border border-[var(--indigo-rule-strong)] px-3.5 py-2 text-xs font-medium text-[var(--indigo-muted)] hover:border-[var(--indigo-ink)] hover:text-[var(--indigo-ink)] sm:flex-none"
+                                                        >
+                                                            Omit
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </motion.div>
+                                        ))}
+                                    </div>
                                 </div>
                             </div>
-                        </div>
-                    </section>
-                )}
+                        </motion.section>
+                    )}
+                </AnimatePresence>
 
                 {/* Verified Fact Ledger + Source Ingestion Log */}
                 <div className="mt-8 grid gap-8 lg:grid-cols-12">
-                    <section className="lg:col-span-8 rounded-md border border-[var(--indigo-rule)] bg-[var(--blush-paper)] p-6">
+                    <section className="rounded-lg border border-[var(--indigo-rule)] bg-[var(--blush-paper)] p-5 sm:p-6 lg:col-span-8">
                         <div className="flex items-center justify-between border-b border-[var(--indigo-rule)] pb-3">
                             <div>
                                 <h2 className="font-display text-xl font-semibold">Verified Fact Ledger</h2>
@@ -594,7 +658,7 @@ export default function Verify({ project, factLabels }: VerifyProps) {
                                             type="button"
                                             onClick={() => router.delete(`/projects/${project.id}/facts/${fact.id}`)}
                                             aria-label={`Remove ${fact.label}`}
-                                            className="rounded border border-[var(--indigo-rule)] p-1.5 text-[var(--indigo-muted)] hover:text-[var(--crimson-error)]"
+                                            className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded border border-[var(--indigo-rule)] text-[var(--indigo-muted)] hover:text-[var(--crimson-error)]"
                                         >
                                             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                                         </button>
@@ -603,15 +667,14 @@ export default function Verify({ project, factLabels }: VerifyProps) {
                             </div>
                         )}
 
-                        {/* Quick add/override verified fact */}
                         <form onSubmit={handleUpsertFact} className="mt-5 border-t border-[var(--indigo-rule)] pt-4">
                             <div className="text-xs font-semibold text-[var(--indigo-ink)]">Add or update a verified fact</div>
-                            <div className="mt-2 flex flex-wrap gap-2">
+                            <div className="mt-2 flex flex-col gap-2 sm:flex-row">
                                 <select
                                     value={factKey}
                                     onChange={(e) => setFactKey(e.target.value)}
                                     aria-label="Fact field"
-                                    className="rounded border border-[var(--indigo-rule-strong)] bg-[var(--blush-canvas)] px-3 py-2 text-xs font-medium"
+                                    className="min-h-[40px] rounded border border-[var(--indigo-rule-strong)] bg-[var(--blush-canvas)] px-3 py-2 text-xs font-medium"
                                 >
                                     {Object.entries(factLabels).map(([k, label]) => (
                                         <option key={k} value={k}>
@@ -625,12 +688,12 @@ export default function Verify({ project, factLabels }: VerifyProps) {
                                     onChange={(e) => setFactValue(e.target.value)}
                                     placeholder="Enter exact verified value..."
                                     aria-label="Verified fact value"
-                                    className="mw-input flex-1 min-w-[200px] py-1.5 text-xs"
+                                    className="mw-input flex-1 py-1.5 text-xs"
                                 />
                                 <button
                                     type="submit"
                                     disabled={busyId !== null || !factValue.trim()}
-                                    className="inline-flex items-center gap-1 rounded bg-[var(--indigo-ink)] px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                                    className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded bg-[var(--indigo-ink)] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
                                 >
                                     <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                                     Save
@@ -639,9 +702,8 @@ export default function Verify({ project, factLabels }: VerifyProps) {
                         </form>
                     </section>
 
-                    {/* Source Ingestion Log */}
-                    <aside className="lg:col-span-4 space-y-4">
-                        <div className="rounded-md border border-[var(--indigo-rule)] bg-[var(--blush-paper)] p-5">
+                    <aside className="space-y-4 lg:col-span-4">
+                        <div className="rounded-lg border border-[var(--indigo-rule)] bg-[var(--blush-paper)] p-5">
                             <h3 className="font-display text-lg font-semibold">Inspected Sources ({sources.length})</h3>
                             <div className="mt-4 space-y-3">
                                 {sources.map((src) => (
@@ -666,7 +728,7 @@ export default function Verify({ project, factLabels }: VerifyProps) {
                                             <img
                                                 src={src.public_url}
                                                 alt={src.original_filename || 'Uploaded asset'}
-                                                className="mt-2 h-20 w-full rounded object-cover"
+                                                className="mt-2 aspect-[16/10] w-full rounded object-cover"
                                             />
                                         )}
                                     </div>
@@ -674,7 +736,7 @@ export default function Verify({ project, factLabels }: VerifyProps) {
                             </div>
                         </div>
 
-                        <div className="rounded-md bg-[var(--indigo-ink)] p-5 text-[#FAF3F0]">
+                        <div className="rounded-lg bg-[var(--indigo-ink)] p-5 text-[#FAF3F0]">
                             <div className="flex items-center gap-2 text-xs font-semibold">
                                 <CheckCircle2 className="h-4 w-4 text-[#F08878]" aria-hidden="true" />
                                 Ready to Generate?

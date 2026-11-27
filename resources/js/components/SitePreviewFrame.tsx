@@ -1,3 +1,4 @@
+import { motion } from 'framer-motion';
 import { SiteSection, SiteTheme } from '@/types/morphweb';
 
 interface SitePreviewFrameProps {
@@ -54,38 +55,40 @@ export default function SitePreviewFrame({
 
     return (
         <div className="flex justify-center">
-            <div
+            <motion.div
+                layout
+                transition={{ type: 'spring', stiffness: 320, damping: 32 }}
                 style={{
                     backgroundColor: palette.bg,
                     color: palette.ink,
                     borderColor: palette.rule,
                 }}
-                className={`border transition-all duration-200 ${
-                    viewport === 'mobile' ? 'w-full max-w-[390px] rounded-2xl shadow-sm' : 'w-full rounded-md'
-                } overflow-hidden`}
+                className={`border overflow-hidden shadow-sm ${
+                    viewport === 'mobile' ? 'w-full max-w-[390px] rounded-2xl' : 'w-full rounded-lg'
+                }`}
             >
                 {/* Preview browser top bar */}
                 <div
                     style={{ borderColor: palette.rule, backgroundColor: palette.surface }}
-                    className="flex items-center justify-between border-b px-5 py-3"
+                    className="flex items-center justify-between border-b px-4 py-3 sm:px-5"
                 >
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex min-w-0 items-center gap-2.5">
                         {brandMeta?.logo_url ? (
                             <img
                                 src={brandMeta.logo_url}
                                 alt={`${businessName} logo`}
-                                className="h-7 w-7 rounded object-cover"
+                                className="h-7 w-7 shrink-0 rounded object-cover"
                             />
                         ) : (
                             <span
                                 style={{ backgroundColor: palette.accent }}
-                                className="inline-block h-2.5 w-2.5 rounded-full"
+                                className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
                             />
                         )}
-                        <span className="font-display text-sm font-semibold">{businessName}</span>
+                        <span className="truncate font-display text-sm font-semibold">{businessName}</span>
                     </div>
-                    <span style={{ color: palette.muted }} className="font-mono-meta text-[11px]">
-                        Preview ({viewport})
+                    <span style={{ color: palette.muted }} className="shrink-0 font-mono-meta text-[11px]">
+                        {viewport}
                     </span>
                 </div>
 
@@ -96,8 +99,9 @@ export default function SitePreviewFrame({
                         const isSelected = section.id === selectedSectionId;
 
                         return (
-                            <div
+                            <motion.div
                                 key={section.id}
+                                layout="position"
                                 onClick={() => onSelectSection(section)}
                                 role="button"
                                 tabIndex={0}
@@ -112,7 +116,7 @@ export default function SitePreviewFrame({
                                     outline: isSelected ? `2px solid ${palette.accent}` : 'none',
                                     outlineOffset: '-2px',
                                 }}
-                                className="cursor-pointer px-6 py-8 transition-colors hover:bg-black/[0.02]"
+                                className="cursor-pointer px-5 py-7 transition-colors hover:bg-black/[0.02] sm:px-6"
                             >
                                 <div className="mb-3 flex items-center justify-between">
                                     <span
@@ -124,26 +128,26 @@ export default function SitePreviewFrame({
                                     {isSelected && (
                                         <span
                                             style={{ color: palette.accent }}
-                                            className="font-mono-meta text-[10px] font-medium uppercase"
+                                            className="font-mono-meta text-[10px] font-semibold uppercase"
                                         >
-                                            Editing
+                                            Selected
                                         </span>
                                     )}
                                 </div>
 
                                 {section.section_key === 'hero' && (
-                                    <div className={`grid gap-6 ${c.image_url && viewport === 'desktop' ? 'md:grid-cols-12 md:items-center' : ''}`}>
+                                    <div className={`grid gap-5 ${c.image_url && viewport === 'desktop' ? 'md:grid-cols-12 md:items-center' : ''}`}>
                                         <div className={c.image_url && viewport === 'desktop' ? 'md:col-span-7' : ''}>
                                             {c.eyebrow && (
                                                 <p style={{ color: palette.accent }} className="font-mono-meta text-xs uppercase tracking-wider mb-2">
                                                     {c.eyebrow}
                                                 </p>
                                             )}
-                                            <h2 className="font-display text-3xl font-semibold leading-tight">
+                                            <h2 className="font-display text-2xl sm:text-3xl font-semibold leading-tight">
                                                 {c.heading || businessName}
                                             </h2>
                                             {c.subheading && (
-                                                <p style={{ color: palette.muted }} className="mt-3 text-base leading-relaxed">
+                                                <p style={{ color: palette.muted }} className="mt-3 text-sm sm:text-base leading-relaxed">
                                                     {c.subheading}
                                                 </p>
                                             )}
@@ -161,7 +165,7 @@ export default function SitePreviewFrame({
                                                 <img
                                                     src={c.image_url}
                                                     alt={c.heading || businessName}
-                                                    className="h-52 w-full rounded object-cover"
+                                                    className="aspect-[4/3] w-full rounded object-cover"
                                                 />
                                             </div>
                                         )}
@@ -215,7 +219,7 @@ export default function SitePreviewFrame({
                                                     <img
                                                         src={photo.url}
                                                         alt={photo.caption || 'Business photo'}
-                                                        className="h-36 w-full object-cover"
+                                                        className="aspect-[4/3] w-full object-cover"
                                                     />
                                                     {photo.caption && (
                                                         <figcaption style={{ color: palette.muted }} className="mt-1 text-[11px] truncate">
@@ -229,7 +233,7 @@ export default function SitePreviewFrame({
                                 )}
 
                                 {section.section_key === 'hours_location' && (
-                                    <div className="grid gap-4 sm:grid-cols-2">
+                                    <div className={`grid gap-4 ${viewport === 'desktop' ? 'sm:grid-cols-2' : ''}`}>
                                         <div>
                                             <h3 className="font-display text-xl font-semibold">{c.heading || section.title}</h3>
                                             {c.address && (
@@ -255,7 +259,7 @@ export default function SitePreviewFrame({
                                 )}
 
                                 {section.section_key === 'contact' && (
-                                    <div className="grid gap-5 sm:grid-cols-2">
+                                    <div className={`grid gap-5 ${viewport === 'desktop' ? 'sm:grid-cols-2' : ''}`}>
                                         <div>
                                             <h3 className="font-display text-xl font-semibold">{c.heading || section.title}</h3>
                                             <dl className="mt-3 space-y-1.5 text-sm">
@@ -301,11 +305,11 @@ export default function SitePreviewFrame({
                                         </div>
                                     </div>
                                 )}
-                            </div>
+                            </motion.div>
                         );
                     })}
                 </div>
-            </div>
+            </motion.div>
         </div>
     );
 }

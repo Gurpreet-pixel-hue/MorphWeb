@@ -30,6 +30,11 @@
     --ochre-tint: #FCF2E3;
     --crimson-error: #B3261E;
     --crimson-tint: #FCEAE8;
+
+    /* Fluid Typography Scale (WCAG 1.4.4 compliant: max <= 2.5x min) */
+    --text-hero: clamp(2rem, 1.3rem + 2.8vw, 3.85rem);
+    --text-h2: clamp(1.45rem, 1.15rem + 1.25vw, 2.25rem);
+    --text-h3: clamp(1.125rem, 1.02rem + 0.5vw, 1.375rem);
 }
 
 @layer base {
@@ -51,7 +56,79 @@
     }
 }
 
-/* Modern Web Guidance: prevent underlying page scroll while a modal <dialog> is open */
+/* Subtle architectural drafting-grid background on Blush canvas */
+.mw-drafting-grid {
+    background-image: radial-gradient(rgba(28, 35, 64, 0.1) 1px, transparent 1px);
+    background-size: 24px 24px;
+}
+
+/* Fluid editorial scale helpers */
+.mw-hero-title {
+    font-size: var(--text-hero);
+    line-height: 1.06;
+}
+
+.mw-section-title {
+    font-size: var(--text-h2);
+    line-height: 1.15;
+}
+
+/* Container-query reactive cards */
+.cq-wrap {
+    container-type: inline-size;
+}
+
+.cq-project-row {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+@container (min-width: 620px) {
+    .cq-project-row {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+    }
+}
+
+.cq-split {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1rem;
+}
+
+@container (min-width: 520px) {
+    .cq-split {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* Scroll-driven reading progress bar (progressive enhancement) */
+.mw-scroll-progress {
+    transform-origin: left center;
+    transform: scaleX(0);
+}
+
+@supports (animation-timeline: scroll()) {
+    @media (prefers-reduced-motion: no-preference) {
+        .mw-scroll-progress {
+            animation: mw-progress-grow linear both;
+            animation-timeline: scroll(root);
+        }
+    }
+}
+
+@keyframes mw-progress-grow {
+    from {
+        transform: scaleX(0);
+    }
+    to {
+        transform: scaleX(1);
+    }
+}
+
+/* Modern Web Guidance: native <dialog> top-layer entry/exit & scroll containment */
 dialog:modal {
     overscroll-behavior: contain;
     margin: auto;
@@ -59,24 +136,51 @@ dialog:modal {
     background-color: var(--blush-paper);
     color: var(--indigo-ink);
     padding: 0;
-    max-width: min(36rem, calc(100vw - 2rem));
+    max-width: min(36rem, calc(100dvw - 2rem));
     width: 100%;
-    border-radius: 6px;
+    border-radius: 8px;
+    box-shadow: 0 24px 60px -18px rgba(28, 35, 64, 0.28);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    dialog:modal {
+        opacity: 0;
+        transform: translateY(10px) scale(0.985);
+        transition:
+            opacity 0.2s ease-out,
+            transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+            display 0.2s,
+            overlay 0.2s;
+        transition-behavior: allow-discrete;
+    }
+
+    dialog[open]:modal {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+
+    @starting-style {
+        dialog[open]:modal {
+            opacity: 0;
+            transform: translateY(10px) scale(0.985);
+        }
+    }
 }
 
 dialog::backdrop {
     overflow: hidden;
     overscroll-behavior: contain;
-    background: rgba(28, 35, 64, 0.48);
+    background: rgba(28, 35, 64, 0.52);
 }
 
 /* Modern Web Guidance: validate input only after interaction (:user-invalid / :user-valid) */
 .mw-input {
     width: 100%;
+    min-height: 42px;
     background-color: var(--blush-paper);
     border: 1px solid var(--indigo-rule-strong);
-    border-radius: 4px;
-    padding: 0.625rem 0.875rem;
+    border-radius: 5px;
+    padding: 0.6rem 0.875rem;
     color: var(--indigo-ink);
     font-size: 0.9375rem;
     transition: border-color 150ms ease, background-color 150ms ease;

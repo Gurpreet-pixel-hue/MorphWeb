@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
+import { motion } from 'framer-motion';
 import {
     ArrowDown,
     ArrowUp,
@@ -43,10 +44,10 @@ export default function Studio({ project, publicUrl }: StudioProps) {
         sections.find((s) => s.id === selectedSectionId) ?? sections[0] ?? null;
 
     const [viewport, setViewport] = useState<'desktop' | 'mobile'>('desktop');
+    const [mobilePane, setMobilePane] = useState<'preview' | 'outline' | 'inspector'>('preview');
     const [leftTab, setLeftTab] = useState<'outline' | 'theme' | 'inquiries'>('outline');
     const [inspectorTab, setInspectorTab] = useState<'edit' | 'regenerate' | 'history'>('edit');
 
-    // Editor form state synced when activeSection changes
     const [editTitle, setEditTitle] = useState(activeSection?.title ?? '');
     const [editVisible, setEditVisible] = useState(activeSection?.is_visible ?? true);
     const [editContent, setEditContent] = useState<Record<string, any>>(activeSection?.content_json ?? {});
@@ -54,7 +55,6 @@ export default function Studio({ project, publicUrl }: StudioProps) {
     const [regenInstruction, setRegenInstruction] = useState('');
     const [busy, setBusy] = useState<string | null>(null);
 
-    // Publish modal state
     const [publishOpen, setPublishOpen] = useState(false);
     const [slugInput, setSlugInput] = useState(project.slug ?? '');
 
@@ -174,10 +174,10 @@ export default function Studio({ project, publicUrl }: StudioProps) {
             {/* Studio Control Bar */}
             <div className="border-b border-[var(--indigo-rule)] bg-[var(--blush-paper)]">
                 <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-2.5">
                         <Link
                             href={`/projects/${project.id}/verify`}
-                            className="rounded border border-[var(--indigo-rule-strong)] px-3 py-1.5 text-xs font-medium hover:border-[var(--indigo-ink)]"
+                            className="inline-flex min-h-[36px] items-center rounded border border-[var(--indigo-rule-strong)] px-3 py-1.5 text-xs font-medium hover:border-[var(--indigo-ink)]"
                         >
                             Fact Ledger ({facts.length})
                         </Link>
@@ -185,7 +185,7 @@ export default function Studio({ project, publicUrl }: StudioProps) {
                             <button
                                 type="button"
                                 onClick={() => setViewport('desktop')}
-                                className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-xs font-medium ${
+                                className={`inline-flex min-h-[32px] items-center gap-1 rounded px-2.5 py-1 text-xs font-medium ${
                                     viewport === 'desktop'
                                         ? 'bg-[var(--indigo-ink)] text-white'
                                         : 'text-[var(--indigo-muted)]'
@@ -197,7 +197,7 @@ export default function Studio({ project, publicUrl }: StudioProps) {
                             <button
                                 type="button"
                                 onClick={() => setViewport('mobile')}
-                                className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-xs font-medium ${
+                                className={`inline-flex min-h-[32px] items-center gap-1 rounded px-2.5 py-1 text-xs font-medium ${
                                     viewport === 'mobile'
                                         ? 'bg-[var(--indigo-ink)] text-white'
                                         : 'text-[var(--indigo-muted)]'
@@ -216,7 +216,7 @@ export default function Studio({ project, publicUrl }: StudioProps) {
                                     href={publicUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1.5 rounded border border-[var(--sage-verified)]/40 bg-[var(--sage-tint)] px-3.5 py-1.5 font-mono-meta text-xs font-medium text-[var(--sage-verified)]"
+                                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded border border-[var(--sage-verified)]/40 bg-[var(--sage-tint)] px-3.5 py-1.5 font-mono-meta text-xs font-medium text-[var(--sage-verified)]"
                                 >
                                     Live: /sites/{project.slug}
                                     <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -224,7 +224,7 @@ export default function Studio({ project, publicUrl }: StudioProps) {
                                 <button
                                     type="button"
                                     onClick={() => router.post(`/projects/${project.id}/unpublish`)}
-                                    className="rounded border border-[var(--indigo-rule-strong)] px-3 py-1.5 text-xs font-medium text-[var(--indigo-muted)] hover:border-[var(--indigo-ink)]"
+                                    className="min-h-[36px] rounded border border-[var(--indigo-rule-strong)] px-3 py-1.5 text-xs font-medium text-[var(--indigo-muted)] hover:border-[var(--indigo-ink)]"
                                 >
                                     Unpublish
                                 </button>
@@ -233,7 +233,7 @@ export default function Studio({ project, publicUrl }: StudioProps) {
                             <button
                                 type="button"
                                 onClick={() => setPublishOpen(true)}
-                                className="inline-flex items-center gap-1.5 rounded bg-[var(--coral-accent)] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[var(--coral-hover)]"
+                                className="inline-flex min-h-[38px] items-center gap-1.5 rounded bg-[var(--coral-accent)] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[var(--coral-hover)]"
                             >
                                 <UploadCloud className="h-3.5 w-3.5" aria-hidden="true" />
                                 Publish Public URL
@@ -241,17 +241,51 @@ export default function Studio({ project, publicUrl }: StudioProps) {
                         )}
                     </div>
                 </div>
+
+                {/* Responsive Pane Switcher on Mobile & Tablet (< xl) */}
+                <div className="border-t border-[var(--indigo-rule)] bg-[var(--blush-canvas)] px-4 py-2 xl:hidden">
+                    <div className="mx-auto grid max-w-md grid-cols-3 gap-1 rounded border border-[var(--indigo-rule)] bg-[var(--blush-paper)] p-1 text-xs font-medium">
+                        {(
+                            [
+                                ['outline', 'Sections'],
+                                ['preview', 'Preview'],
+                                ['inspector', 'Edit Section'],
+                            ] as const
+                        ).map(([key, label]) => {
+                            const active = mobilePane === key;
+                            return (
+                                <button
+                                    key={key}
+                                    type="button"
+                                    onClick={() => setMobilePane(key)}
+                                    className={`relative min-h-[36px] rounded py-1.5 transition-colors ${
+                                        active ? 'text-white' : 'text-[var(--indigo-muted)]'
+                                    }`}
+                                >
+                                    {active && (
+                                        <motion.span
+                                            layoutId="studio-mobile-pane"
+                                            transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+                                            className="absolute inset-0 rounded bg-[var(--indigo-ink)]"
+                                        />
+                                    )}
+                                    <span className="relative z-10">{label}</span>
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
             </div>
 
-            {/* 3-Column Studio Workspace */}
-            <div className="mx-auto grid max-w-7xl gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12 lg:px-8">
+            {/* Adaptive Studio Workspace: Full-Width Tabbed on Mobile/Tablet, 3-Pane on >=1280px */}
+            <div className="mx-auto grid max-w-7xl gap-6 px-4 py-6 sm:px-6 xl:grid-cols-12 xl:px-8">
                 {/* Left Rail: Outline / Theme / Inquiries */}
-                <aside className="lg:col-span-3 space-y-4">
+                <aside className={`${mobilePane === 'outline' ? 'block' : 'hidden'} xl:block xl:col-span-3 space-y-4`}>
                     <div className="flex rounded border border-[var(--indigo-rule)] bg-[var(--blush-paper)] p-1 text-xs font-medium">
                         <button
                             type="button"
                             onClick={() => setLeftTab('outline')}
-                            className={`flex-1 rounded py-1.5 ${
+                            className={`flex-1 min-h-[34px] rounded py-1.5 ${
                                 leftTab === 'outline' ? 'bg-[var(--indigo-ink)] text-white' : 'text-[var(--indigo-muted)]'
                             }`}
                         >
@@ -260,7 +294,7 @@ export default function Studio({ project, publicUrl }: StudioProps) {
                         <button
                             type="button"
                             onClick={() => setLeftTab('theme')}
-                            className={`flex-1 rounded py-1.5 inline-flex items-center justify-center gap-1 ${
+                            className={`flex-1 min-h-[34px] rounded py-1.5 inline-flex items-center justify-center gap-1 ${
                                 leftTab === 'theme' ? 'bg-[var(--indigo-ink)] text-white' : 'text-[var(--indigo-muted)]'
                             }`}
                         >
@@ -270,7 +304,7 @@ export default function Studio({ project, publicUrl }: StudioProps) {
                         <button
                             type="button"
                             onClick={() => setLeftTab('inquiries')}
-                            className={`flex-1 rounded py-1.5 inline-flex items-center justify-center gap-1 ${
+                            className={`flex-1 min-h-[34px] rounded py-1.5 inline-flex items-center justify-center gap-1 ${
                                 leftTab === 'inquiries' ? 'bg-[var(--indigo-ink)] text-white' : 'text-[var(--indigo-muted)]'
                             }`}
                         >
@@ -280,19 +314,23 @@ export default function Studio({ project, publicUrl }: StudioProps) {
                     </div>
 
                     {leftTab === 'outline' && (
-                        <div className="rounded-md border border-[var(--indigo-rule)] bg-[var(--blush-paper)] divide-y divide-[var(--indigo-rule)]">
+                        <div className="rounded-lg border border-[var(--indigo-rule)] bg-[var(--blush-paper)] divide-y divide-[var(--indigo-rule)]">
                             {sections.map((sec, idx) => {
                                 const isSel = activeSection?.id === sec.id;
                                 return (
-                                    <div
+                                    <motion.div
                                         key={sec.id}
+                                        layout="position"
                                         className={`flex items-center justify-between gap-2 px-3 py-2.5 ${
                                             isSel ? 'bg-[var(--coral-tint)]/55' : ''
                                         }`}
                                     >
                                         <button
                                             type="button"
-                                            onClick={() => setSelectedSectionId(sec.id)}
+                                            onClick={() => {
+                                                setSelectedSectionId(sec.id);
+                                                setMobilePane('inspector');
+                                            }}
                                             className="min-w-0 flex-1 text-left"
                                         >
                                             <div className="truncate text-xs font-semibold text-[var(--indigo-ink)]">
@@ -308,7 +346,7 @@ export default function Studio({ project, publicUrl }: StudioProps) {
                                                 onClick={() => moveSection(idx, -1)}
                                                 disabled={idx === 0}
                                                 aria-label={`Move ${sec.title} up`}
-                                                className="p-1 text-[var(--indigo-muted)] disabled:opacity-30 hover:text-[var(--indigo-ink)]"
+                                                className="p-1.5 text-[var(--indigo-muted)] disabled:opacity-30 hover:text-[var(--indigo-ink)]"
                                             >
                                                 <ArrowUp className="h-3.5 w-3.5" />
                                             </button>
@@ -317,7 +355,7 @@ export default function Studio({ project, publicUrl }: StudioProps) {
                                                 onClick={() => moveSection(idx, 1)}
                                                 disabled={idx === sections.length - 1}
                                                 aria-label={`Move ${sec.title} down`}
-                                                className="p-1 text-[var(--indigo-muted)] disabled:opacity-30 hover:text-[var(--indigo-ink)]"
+                                                className="p-1.5 text-[var(--indigo-muted)] disabled:opacity-30 hover:text-[var(--indigo-ink)]"
                                             >
                                                 <ArrowDown className="h-3.5 w-3.5" />
                                             </button>
@@ -325,7 +363,7 @@ export default function Studio({ project, publicUrl }: StudioProps) {
                                                 type="button"
                                                 onClick={() => toggleVisibility(sec)}
                                                 aria-label={sec.is_visible ? `Hide ${sec.title}` : `Show ${sec.title}`}
-                                                className="p-1 text-[var(--indigo-muted)] hover:text-[var(--indigo-ink)]"
+                                                className="p-1.5 text-[var(--indigo-muted)] hover:text-[var(--indigo-ink)]"
                                             >
                                                 {sec.is_visible ? (
                                                     <Eye className="h-3.5 w-3.5" />
@@ -334,14 +372,14 @@ export default function Studio({ project, publicUrl }: StudioProps) {
                                                 )}
                                             </button>
                                         </div>
-                                    </div>
+                                    </motion.div>
                                 );
                             })}
                         </div>
                     )}
 
                     {leftTab === 'theme' && (
-                        <div className="rounded-md border border-[var(--indigo-rule)] bg-[var(--blush-paper)] p-4 space-y-2.5">
+                        <div className="rounded-lg border border-[var(--indigo-rule)] bg-[var(--blush-paper)] p-4 space-y-2.5">
                             <div className="text-xs font-semibold">Public Site Theme</div>
                             {(
                                 [
@@ -354,10 +392,10 @@ export default function Studio({ project, publicUrl }: StudioProps) {
                                     key={key}
                                     type="button"
                                     onClick={() => updateTheme(key)}
-                                    className={`w-full rounded border p-3 text-left text-xs ${
+                                    className={`w-full min-h-[42px] rounded border p-3 text-left text-xs transition-colors ${
                                         project.theme === key
                                             ? 'border-[var(--coral-accent)] bg-[var(--coral-tint)]/45 font-semibold'
-                                            : 'border-[var(--indigo-rule)] bg-[var(--blush-canvas)]'
+                                            : 'border-[var(--indigo-rule)] bg-[var(--blush-canvas)] hover:border-[var(--indigo-ink)]'
                                     }`}
                                 >
                                     <div className="flex items-center justify-between">
@@ -378,7 +416,7 @@ export default function Studio({ project, publicUrl }: StudioProps) {
                     )}
 
                     {leftTab === 'inquiries' && (
-                        <div className="rounded-md border border-[var(--indigo-rule)] bg-[var(--blush-paper)] p-4 space-y-3">
+                        <div className="rounded-lg border border-[var(--indigo-rule)] bg-[var(--blush-paper)] p-4 space-y-3">
                             <div className="text-xs font-semibold">Visitor Inquiries</div>
                             {inquiries.length === 0 ? (
                                 <p className="text-xs text-[var(--indigo-muted)]">
@@ -400,22 +438,25 @@ export default function Studio({ project, publicUrl }: StudioProps) {
                 </aside>
 
                 {/* Center: Live Responsive Preview */}
-                <section className="lg:col-span-5">
+                <section className={`${mobilePane === 'preview' ? 'block' : 'hidden'} xl:block xl:col-span-5`}>
                     <SitePreviewFrame
                         businessName={project.brand_meta?.business_name || project.business_name || 'Business Website'}
                         theme={project.theme}
                         brandMeta={project.brand_meta || {}}
                         sections={sections}
                         selectedSectionId={activeSection?.id ?? null}
-                        onSelectSection={(sec) => setSelectedSectionId(sec.id)}
+                        onSelectSection={(sec) => {
+                            setSelectedSectionId(sec.id);
+                            setMobilePane('inspector');
+                        }}
                         viewport={viewport}
                     />
                 </section>
 
                 {/* Right Rail: Section Editor / AI Regenerate / History & Provenance */}
-                <aside className="lg:col-span-4">
+                <aside className={`${mobilePane === 'inspector' ? 'block' : 'hidden'} xl:block xl:col-span-4`}>
                     {activeSection ? (
-                        <div className="rounded-md border border-[var(--indigo-rule)] bg-[var(--blush-paper)] p-5">
+                        <div className="rounded-lg border border-[var(--indigo-rule)] bg-[var(--blush-paper)] p-5">
                             <div className="border-b border-[var(--indigo-rule)] pb-3">
                                 <div className="font-mono-meta text-[11px] uppercase tracking-wider text-[var(--coral-accent)]">
                                     {activeSection.section_key} · v{activeSection.version}
@@ -427,7 +468,7 @@ export default function Studio({ project, publicUrl }: StudioProps) {
                                 <button
                                     type="button"
                                     onClick={() => setInspectorTab('edit')}
-                                    className={`flex-1 rounded py-1.5 ${
+                                    className={`flex-1 min-h-[34px] rounded py-1.5 ${
                                         inspectorTab === 'edit' ? 'bg-[var(--indigo-ink)] text-white' : 'text-[var(--indigo-muted)]'
                                     }`}
                                 >
@@ -436,7 +477,7 @@ export default function Studio({ project, publicUrl }: StudioProps) {
                                 <button
                                     type="button"
                                     onClick={() => setInspectorTab('regenerate')}
-                                    className={`flex-1 rounded py-1.5 inline-flex items-center justify-center gap-1 ${
+                                    className={`flex-1 min-h-[34px] rounded py-1.5 inline-flex items-center justify-center gap-1 ${
                                         inspectorTab === 'regenerate' ? 'bg-[var(--indigo-ink)] text-white' : 'text-[var(--indigo-muted)]'
                                     }`}
                                 >
@@ -446,7 +487,7 @@ export default function Studio({ project, publicUrl }: StudioProps) {
                                 <button
                                     type="button"
                                     onClick={() => setInspectorTab('history')}
-                                    className={`flex-1 rounded py-1.5 inline-flex items-center justify-center gap-1 ${
+                                    className={`flex-1 min-h-[34px] rounded py-1.5 inline-flex items-center justify-center gap-1 ${
                                         inspectorTab === 'history' ? 'bg-[var(--indigo-ink)] text-white' : 'text-[var(--indigo-muted)]'
                                     }`}
                                 >
@@ -625,7 +666,7 @@ export default function Studio({ project, publicUrl }: StudioProps) {
                                     <button
                                         type="submit"
                                         disabled={busy !== null}
-                                        className="w-full inline-flex items-center justify-center gap-1.5 rounded bg-[var(--indigo-ink)] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2A3359] disabled:opacity-60"
+                                        className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded bg-[var(--indigo-ink)] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2A3359] disabled:opacity-60"
                                     >
                                         <Check className="h-3.5 w-3.5" aria-hidden="true" />
                                         {busy === 'save' ? 'Saving...' : 'Save Manual Edit'}
@@ -661,7 +702,7 @@ export default function Studio({ project, publicUrl }: StudioProps) {
                                                 key={preset}
                                                 type="button"
                                                 onClick={() => setRegenInstruction(preset)}
-                                                className="block w-full rounded border border-[var(--indigo-rule)] bg-[var(--blush-canvas)] px-2.5 py-1.5 text-left text-[11px] hover:border-[var(--indigo-ink)]"
+                                                className="block w-full rounded border border-[var(--indigo-rule)] bg-[var(--blush-canvas)] px-2.5 py-2 text-left text-[11px] hover:border-[var(--indigo-ink)]"
                                             >
                                                 {preset}
                                             </button>
@@ -670,7 +711,7 @@ export default function Studio({ project, publicUrl }: StudioProps) {
                                     <button
                                         type="submit"
                                         disabled={busy !== null || !regenInstruction.trim()}
-                                        className="w-full inline-flex items-center justify-center gap-1.5 rounded bg-[var(--coral-accent)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--coral-hover)] disabled:opacity-50"
+                                        className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded bg-[var(--coral-accent)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--coral-hover)] disabled:opacity-50"
                                     >
                                         <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                                         {busy === 'regen' ? 'Regenerating...' : 'Regenerate Section'}
@@ -749,7 +790,7 @@ export default function Studio({ project, publicUrl }: StudioProps) {
                             )}
                         </div>
                     ) : (
-                        <div className="rounded-md border border-[var(--indigo-rule)] bg-[var(--blush-paper)] p-5 text-sm text-[var(--indigo-muted)]">
+                        <div className="rounded-lg border border-[var(--indigo-rule)] bg-[var(--blush-paper)] p-5 text-sm text-[var(--indigo-muted)]">
                             No sections found. Return to Verify Facts to generate your website.
                         </div>
                     )}
@@ -787,14 +828,14 @@ export default function Studio({ project, publicUrl }: StudioProps) {
                         <button
                             type="button"
                             onClick={() => setPublishOpen(false)}
-                            className="rounded border border-[var(--indigo-rule-strong)] px-4 py-2 text-sm font-medium"
+                            className="min-h-[40px] rounded border border-[var(--indigo-rule-strong)] px-4 py-2 text-sm font-medium"
                         >
                             Cancel
                         </button>
                         <button
                             type="submit"
                             disabled={busy === 'publish'}
-                            className="rounded bg-[var(--coral-accent)] px-5 py-2 text-sm font-semibold text-white hover:bg-[var(--coral-hover)]"
+                            className="min-h-[40px] rounded bg-[var(--coral-accent)] px-5 py-2 text-sm font-semibold text-white hover:bg-[var(--coral-hover)]"
                         >
                             {busy === 'publish' ? 'Publishing...' : 'Publish Live'}
                         </button>
