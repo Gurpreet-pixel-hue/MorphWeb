@@ -36,6 +36,47 @@ class LinkScraperServiceTest extends TestCase
         $this->assertTrue($result->extracted_data['verified_link_only'] ?? false);
     }
 
+    public function test_treats_facebook_http_400_as_blocked_platform_not_failure(): void
+    {
+        Http::fake([
+            'https://www.facebook.com/*' => Http::response('', 400),
+        ]);
+
+        $project = Project::create(['business_name' => 'RoastHouse']);
+        $source = $project->sources()->create([
+            'type' => 'social_link',
+            'platform' => 'facebook',
+            'label' => 'Facebook Profile',
+            'url' => 'https://www.facebook.com/roasthouse',
+            'scrape_status' => 'pending',
+        ]);
+
+        $result = (new LinkScraperService())->scrapeSource($source);
+
+        $this->assertSame('blocked_by_platform', $result->scrape_status);
+        $this->assertTrue($result->extracted_data['verified_link_only'] ?? false);
+    }
+
+    public function test_treats_generic_instagram_shell_page_as_blocked(): void
+    {
+        Http::fake([
+            'https://www.instagram.com/*' => Http::response('<html><head><title>Instagram</title></head><body><div id="root">Instagram</div></body></html>', 200),
+        ]);
+
+        $project = Project::create(['business_name' => 'RoastHouse']);
+        $source = $project->sources()->create([
+            'type' => 'social_link',
+            'platform' => 'instagram',
+            'label' => 'Instagram Profile',
+            'url' => 'https://www.instagram.com/roasthouse/',
+            'scrape_status' => 'pending',
+        ]);
+
+        $result = (new LinkScraperService())->scrapeSource($source);
+
+        $this->assertSame('blocked_by_platform', $result->scrape_status);
+    }
+
     public function test_extracts_html_metadata_and_json_ld_from_accessible_website(): void
     {
         $html = <<<'HTML'

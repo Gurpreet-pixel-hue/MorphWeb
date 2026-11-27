@@ -139,7 +139,17 @@ class LinkScraperService
         $extracted = $this->parseHtmlContent($html, $effectiveUri);
 
         // Social sites often return HTTP 200 with an empty JS shell and zero metadata
-        if ($this->isKnownProtectedPlatform($platform) && empty($extracted['description']) && empty($extracted['text_excerpt']) && empty($extracted['json_ld'])) {
+        // ...or a shell titled only with the platform's own name (e.g. "Instagram") that would
+        // otherwise be mistaken for the business name.
+        $genericShellTitle = in_array(
+            strtolower(trim((string) ($extracted['title'] ?? ''))),
+            ['', 'instagram', 'facebook', 'linkedin', 'x', 'twitter', 'whatsapp', 'log in', 'login'],
+            true
+        );
+        if ($this->isKnownProtectedPlatform($platform)
+            && empty($extracted['description'])
+            && empty($extracted['json_ld'])
+            && ($genericShellTitle || empty($extracted['text_excerpt']))) {
             $source->scrape_status = 'blocked_by_platform';
             $source->scrape_note = ucfirst($platform) . ' returned a JavaScript-only login shell with no public metadata. Link is preserved; paste bio text or upload a screenshot to include its copy.';
             $source->extracted_data = $extracted;
@@ -165,6 +175,12 @@ class LinkScraperService
     protected function detectBlock(int $status, string $effectiveUri, string $html, string $platform): bool
     {
         if (in_array($status, [401, 403, 429, 999], true)) {
+            return true;
+        }
+
+        // Social platforms answer bots with assorted 4xx codes (Facebook returns 400).
+        // Only 404/410 mean the profile genuinely does not exist.
+        if ($this->isKnownProtectedPlatform($platform) && $status >= 400 && $status < 500 && !in_array($status, [404, 410], true)) {
             return true;
         }
 
