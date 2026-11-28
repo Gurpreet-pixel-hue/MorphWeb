@@ -4,6 +4,8 @@ MorphWeb is a Laravel + MySQL + Inertia.js (React + TypeScript) + Gemini web app
 
 Built around one strict rule: **Never invent facts. If unsure, ask the owner.**
 
+**▶ Demo video (building sites for 2 real businesses):** https://youtu.be/-QPO_FB0zC8
+
 ---
 
 ## Core Capabilities
